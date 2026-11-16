@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **The settings panel (`c`) is rebuilt.** Each field is one row: a plain label and its value as the file spells it. Under the list, a panel explains the focused field: what it does, its key in the file, every choice with what it means, and the default. A change is written at once, so there is no save step, and `u` undoes it. A value config loading would refuse is never written. `enter` edits a text field in place; `esc` closes the panel at any time. Every section fits at 80x24.
 - **`[switch] dirty_handling` now defaults to `warn`.** When the worktree you leave has uncommitted changes, `grove to` and `grove last` print one line on stderr (`feature has 3 uncommitted files`) and move. They no longer ask, and they no longer refuse when there is no terminal. Set `dirty_handling = "prompt"` to get the old behavior. A new value, `ignore`, moves and prints nothing. A config that already sets `dirty_handling` is not affected, and `grove init` used to write `dirty_handling = "prompt"`, so projects it created keep asking until you change that line. With `auto-stash`, the stash stays parked after the move, and git stashes are shared across all worktrees.
 - The herdr backend is verified against herdr 0.9.5, and CI runs the live suite on it.
 - `grove doctor` treats tmux and herdr as peers. A missing binary is an information line when the other backend is active, and a failure when it is the backend set in `[mux] backend`. The iTerm2 control mode check runs only under the tmux backend.
@@ -37,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations or empty reconciliation holds with no containers, `>= 1` when running or stopped containers exist) and an optional `held: true` boolean for reconciliation-hold slots (omitted when `false`; empty holds omit `worktree`, `url`, and `compose_project`).
 
 ### Fixed
+- Changing a Docker plugin field in the settings panel wrote a second `docker.enabled` (or `auto_start`, `auto_stop`) under `[plugins]`, which broke a config that already had a `[plugins.docker]` section. The value is now replaced in `[plugins.docker]`.
 - A session whose pane is in the worktree by another spelling of the path (a symlink) is no longer treated as drifted, so `grove to` does not send it a `cd`.
 - Outside a grove project, a command run with `--json` now prints the JSON error object on stderr. Before, it printed plain text. The exit code is still 10. In text mode the message now starts with `Error:`.
 - Under herdr, `grove to` no longer sees a worktree reached through a symlinked directory as drifted, so it no longer sends a `cd` to a shell that is already there.
