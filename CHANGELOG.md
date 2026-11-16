@@ -8,12 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `make build` and `make install` stamp the version from `git describe`. A build from source no longer reports a stale version.
+- `--quiet` cannot be combined with `--json` on `grove here` and `grove ls`. Before, grove accepted both.
+- `grove fork` now honors `[plugins.docker] auto_up = true`, as `grove new`, `open`, and `fetch` already did. Pass `--no-docker` to skip it for one run.
+- **Errors under `--json` have one shape.** Any command run with `--json` that fails prints one object on stderr: `{"error": true, "code": <exit code>, "message": "..."}`. Before, `to`, `diff`, `join`, `open`, `new`, and `fork` printed `Error: ...` text. `grove sync --json` and `grove graft --json` still print their result document on stdout, and now add the error object on stderr.
+- `grove new` now exits 2 when the worktree already exists, the same code `grove fork` uses for a branch that exists. Before, it exited 1.
 - Help text for `to`, `last`, `new`, `fork`, `open`, `fetch`, `join`, `rm`, `rename`, and `trim` no longer says "tmux" where it means the active multiplexer. The config panel field `tmux_mode` is now labeled `session_mode`.
 - `--up` cannot be combined with `--no-hooks`, as it already could not with `--peek`.
 - `--no-tmux` is now a hidden alias of `--here` on `grove to` and `grove new`. It still works and prints a deprecation line on stderr.
 - **One vocabulary for where you land.** The placement is `session` (the worktree's own session: a tmux session or a herdr workspace) or `here` (the shell or pane you are in). `[session] open_in` now takes `"session"` (default) or `"here"`. The old values `"new"` and `"current"` still work; `grove doctor` and `grove config` name the value to change to. The full table is in `docs/COMMAND_SPECIFICATIONS.md`.
 
 ### Added
+- Shell completion offers worktree names for `grove join`, `graft`, `sync`, and `test`, and the values of `--state` for `grove prs` and `grove issues`.
+- **`--no-switch` (`-n`) and `--json` (`-j`)** on `grove fetch`. `grove fork --no-switch` gains the short form `-n`, and `grove browse --json` gains `-j`.
+- **`--up` (`-u`) and `--no-docker`** on `grove fork` and `grove fetch`, and `--up` on `grove open`: the same flags as `grove new`, through the same code. `grove open <name> --up` brings the stack even when the worktree already exists.
+- **`grove --version`** prints the same line as `grove version`.
 - The config panel in the dashboard has an `open_in` field.
 - **`--no-hooks`** on `grove to` and `grove last`: skip hooks and the dirty check for this run. `--peek` is now short for `--here --no-hooks` and behaves as before. `grove last` gains `--peek` too.
 - **`--here`** on `grove to`, `last`, `new`, `fork`, `open`, and `fetch`: stay in the shell or pane you are in for this run. Grove only changes directory and creates no session. Hooks still run.
@@ -21,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations or empty reconciliation holds with no containers, `>= 1` when running or stopped containers exist) and an optional `held: true` boolean for reconciliation-hold slots (omitted when `false`; empty holds omit `worktree`, `url`, and `compose_project`).
 
 ### Fixed
+- The docs no longer describe `grove freeze`, `grove resume`, `grove trim --all`, or `grove open --popup`, none of which exist. The exit code tables match the code.
+- `grove new --help` no longer shows `--dirty git diff HEAD` as if the flag took a value.
 - `grove fetch` no longer creates a session when `[session] open_in = "here"`.
 - Reconciliation hold topology and final checkout-project validation now allow Docker Desktop/OrbStack VM host-service sockets (`/run/host-services/*.sock`), foreign Git metadata binds, zero-bind sidecars, and unmanaged same-checkout subdirectory sidecars (including at the default `/app` target) without weakening managed root, configured per-service root, foreign-checkout, overlay, or ownership refusal checks.
 - `grove ps` human output now distinguishes stopped existing-container stacks (`(stopped)`), canonical zero-container stale reservations (`(no containers; stale reservation)`), unverified legacy zero-container reservations (`(no containers; unverified legacy reservation)`), and reconciliation holds (`reconciliation hold (no containers)`, `held by <project> (stopped; reconciliation hold)`, and `held by <project> (reconciliation hold)`). It directs unverified legacy reservations and reconciliation holds to `grove reconcile --json` (distinguishing container removal from retiring a hold) instead of suggesting `grove down`, and recommends coordinated `grove down` from the owning checkout for ordinary stopped foreign stacks rather than raw `docker compose` removal.
