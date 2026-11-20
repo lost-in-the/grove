@@ -190,6 +190,11 @@ shorthand alias (e.g. 'w'). Use 'grove install --help' for details.`,
 
 // Execute runs the root command with the given context.
 func Execute(ctx context.Context) error {
+	cmd, _, _ := rootCmd.Find(os.Args[1:])
+	if cmd != resolveCmd {
+		log.Init()
+		defer log.Close()
+	}
 	return rootCmd.ExecuteContext(ctx)
 }
 

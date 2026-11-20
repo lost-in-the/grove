@@ -8,13 +8,9 @@ import (
 	"syscall"
 
 	"github.com/lost-in-the/grove/cmd/grove/commands"
-	"github.com/lost-in-the/grove/internal/log"
 )
 
 func main() {
-	log.Init()
-	defer log.Close()
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

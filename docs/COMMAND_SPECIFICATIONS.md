@@ -30,6 +30,7 @@ This document provides exhaustive specifications for each grove command. Every b
    - [grove logs](#grove-logs)
    - [grove kick](#grove-kick)
    - [grove ps](#grove-ps)
+   - [grove resolve](#grove-resolve)
 6. [Worktree Flow Commands](#worktree-flow-commands)
    - [grove fork](#grove-fork)
    - [grove sync](#grove-sync)
@@ -1508,6 +1509,64 @@ Arguments:
 ```
 
 ---
+
+### grove resolve
+
+**Purpose:** Read-only checkout-to-container resolution for a fresh process.
+
+```bash
+grove resolve --json --service app
+```
+
+Output is always JSON (the `--json` flag is accepted for consistency):
+
+```json
+{
+  "schema_version": 1,
+  "checkout": {"path": "/workspace/sample"},
+  "state": "running",
+  "runtime": {
+    "container_id": "full-container-id",
+    "compose_project": "sample-agent-1",
+    "service": "app",
+    "mount_source": "/workspace/sample",
+    "container_path": "/app"
+  }
+}
+```
+
+The checkout is the canonical Git worktree root, including from subdirectories,
+symlinks, and linked worktrees. Configuration is read from Grove's canonical
+configuration location; no state/slot ledger, shell exports, hooks, migrations,
+logging, update checks, or Compose startup is used. `AGENT_SLOT` and
+`COMPOSE_PROJECT_NAME` do not determine identity.
+
+All containers labeled with the requested Compose service are inspected, including
+stopped containers. A candidate must have a Compose project label and an exact
+bind mount of the canonical checkout root to the configured destination:
+`external.mount_dests.<service>`, then `external.mount_dest`, then `/app`.
+Arbitrary subdirectory mounts, volumes, and mounts of another checkout do not match.
+The first Compose template's directory does not constrain discovery: actual mount
+identity is authoritative, including for shared and isolated stacks.
+
+| State | Meaning |
+|-------|---------|
+| `running` | One verified candidate, running and neither paused nor restarting |
+| `stopped` | One verified candidate in created/exited state |
+| `missing` | No matching container |
+| `ambiguous` | Multiple matching containers; none selected, even if only one is running |
+| `unknown` | Identity/state cannot be verified (for example, an inaccessible bind source or a transitional state) |
+
+Only `running` and `stopped` carry a `runtime` object; all other states carry
+`runtime: null`. Known states exit 0. Docker query/inspect failures (including a
+container disappearing during inspection) exit 6; invalid configuration/input exits
+4; Git lookup failures exit 3; no Grove project exits 10. Errors are structured
+JSON on stderr with `error`, `code`, and `message`; stdout is empty.
+
+This is a snapshot, not a lifetime lock or readiness guarantee. Consumers must
+execute only on `state == "running"`, using the returned container ID rather than
+re-resolving a mutable project name. Only local Docker socket endpoints are supported; remote endpoints are rejected
+because path strings cannot establish identity across hosts.
 
 ### grove ps
 

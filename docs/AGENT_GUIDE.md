@@ -767,6 +767,15 @@ grove down
 grove rm agent-task-2
 ```
 
+### Read-only runtime resolution
+
+With a build that provides `grove resolve --help`, run
+`grove resolve --json --service app` from the checkout or a subdirectory.
+Require schema version 1 and state `running` before executing on
+`runtime.container_id`; never evaluate shell snippets or infer identity from
+slot/project environment variables. See [the command contract](COMMAND_SPECIFICATIONS.md#grove-resolve).
+This does not start or repair a runtime and is not a lifetime lock.
+
 ### Recommended: Non-Destructive Code Review
 
 Review a PR without touching the developer's active environment:
