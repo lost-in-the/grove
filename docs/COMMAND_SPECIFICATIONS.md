@@ -1467,6 +1467,11 @@ canonical checkout reservations instead of relying on `GROVE_AGENT_MODE`,
   Missing/legacy reservations require unique observed bind-mount evidence before
   adoption. Corrupt ledgers, conflicting paths, unknown Docker state, conflicting
   occupancy, or multiple runtimes stop the operation.
+- Startup automatically enrolls legacy records in the current ledger only when
+  canonical Git worktree membership and unique runtime mounts, service labels,
+  expected Compose namespace, and stack directory establish ownership. Running
+  and stopped containers qualify; enrollment never starts/stops those stacks.
+  Inconsistent or missing evidence blocks startup with a slot-specific diagnostic.
 - Failed startup, teardown, or post-teardown verification retains the reservation
   for retry. Foreign ownership conflicts require reconciliation, not a blind retry.
 

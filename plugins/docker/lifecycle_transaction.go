@@ -172,6 +172,14 @@ func (tx *lifecycleTransaction) restore(checkout string) error {
 
 // claim commits shared ownership BEFORE the project ledger or Compose mutation.
 func (tx *lifecycleTransaction) claim(root string, slot int) error {
+	if err := tx.addClaim(root, slot); err != nil {
+		return err
+	}
+	return tx.save()
+}
+
+// addClaim validates a staged claim without persisting it.
+func (tx *lifecycleTransaction) addClaim(root string, slot int) error {
 	project := AgentComposeProjectName(tx.cfg, slot)
 	for _, c := range tx.registry.Claims {
 		if c.Checkout == root {
@@ -185,7 +193,7 @@ func (tx *lifecycleTransaction) claim(root string, slot int) error {
 		}
 	}
 	tx.registry.Claims = append(tx.registry.Claims, lifecycleClaim{Pool: tx.pool, Slot: slot, Project: project, Checkout: root, Ledger: tx.ledger})
-	return tx.save()
+	return nil
 }
 
 func (tx *lifecycleTransaction) allocate(root string, excluded map[int]bool) (int, error) {

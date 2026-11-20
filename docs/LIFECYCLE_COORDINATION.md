@@ -54,14 +54,43 @@ unknown Docker state, and changed namespaces do not trigger automatic deletion.
 
 ## Adoption and remaining boundaries
 
-Before enabling concurrent upgraded clients on an existing pool, serialize an
-upgraded lifecycle operation for each participating existing ledger. Canonical
-reservations in that ledger are enrolled during allocation; an existing checkout's
-verified reservation is enrolled during its own up/down. Reservations in an unseen
+From the new checkout, run `grove up --isolated` as usual (or plain `grove up`
+when it already has isolated intent). Before allocation, Grove automatically
+enrolls legacy positive reservations in the current ledger. No per-slot selection,
+manual metadata edit, or startup/shutdown of another checkout is required.
+
+Enrollment requires exactly one existing canonical Git worktree matching the
+recorded name whose Git root and common repository still match its registration,
+plus unique running or stopped container evidence for a configured service binding that checkout at its configured mount target. The Compose project
+must equal the current configuration's expected project for that slot, and every
+container in that project must pass the existing stack-directory and mount checks.
+A name or slot number alone never establishes ownership. Duplicate worktree names,
+unknown/ambiguous runtime state, missing runtime binds, a different checkout, or a
+historical namespace mismatch blocks enrollment with a slot-specific error.
+
+The enrollment phase only writes metadata. It holds the lifecycle lock before the
+ledger lock, validates the entire legacy batch before writing, then atomically
+persists all verified shared claims before saving local metadata. It does not call
+Compose, hooks, or edit shared env for the existing reservations. Their container
+IDs and running/stopped states remain unchanged. A retry can finish an interrupted
+local metadata write from matching durable claims; corrupt local JSON still fails
+closed with claims retained. Once enrollment succeeds, normal startup proceeds for
+the caller only. Canonical records retain their identities and join the same batch of shared
+claims, so interruption cannot expose their numbers to another project.
+
+For diagnosis, inspect `git worktree list --porcelain` and, from the recorded
+checkout, `grove resolve --json --service <service>`. Both are read-only. Correct
+configuration or restore the intended worktree/runtime only when ownership is
+independently known; do not relabel a foreign runtime, reset ledgers, or rewrite
+ownership merely to bypass refusal. A stale reservation with no runtime evidence
+and no durable canonical claim needs explicit reconciliation, which is a follow-up.
+This increment cannot repair an inconsistent historical ledger automatically.
+
+Before enabling concurrent upgraded clients on an existing pool, serialize the
+first upgraded startup for each participating ledger. Reservations in an unseen
 old ledger, especially failed starts with no containers, cannot be inferred from
-Docker. Legacy basename-only reservations need verified adoption first. Retain the
-ledger, intent sidecar, and shared claims together; do not reset one to free slots.
-Explicit stale-claim reconciliation is a follow-up, not a time-based expiry policy.
+Docker. Retain the ledger, intent sidecar, and shared claims together; no ownership
+expires merely because it is old.
 
 All participants sharing resources must agree on the pool and use this coordinated
 CLI. Different users/homes, different machines, older Grove binaries, manual

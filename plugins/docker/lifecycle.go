@@ -29,6 +29,9 @@ func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) e
 	p.transaction = tx
 	defer func() { p.transaction = nil }()
 	if tx != nil {
+		if err := tx.enrollLegacy(ctx, checkout); err != nil {
+			return err
+		}
 		if err := tx.restore(checkout); err != nil {
 			return err
 		}
