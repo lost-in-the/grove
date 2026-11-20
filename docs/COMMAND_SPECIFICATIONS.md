@@ -1478,8 +1478,11 @@ until explicitly reconciled; automatic intent cleanup after worktree removal is
 outside this increment.
 
 Only CLI `up`/`down` use this ownership gate; removal hooks, switching, logs, and
-restart retain their existing routing. Inspection is a snapshot, not a cross-project
-lifetime lock. Template edits and concurrent external mutation still require care.
+restart retain their existing routing. CLI transactions now serialize across projects
+under one user home and retain durable shared claims. See
+[local lifecycle coordination](LIFECYCLE_COORDINATION.md) for pool configuration,
+lock ordering, interruption behavior, adoption, and limits. There is no lifetime
+lock; template edits and concurrent external mutation still require care.
 Database, network, and volume isolation depend on the template, not `--isolated`.
 
 ### grove down

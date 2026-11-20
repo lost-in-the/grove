@@ -55,6 +55,7 @@ type Plugin struct {
 	enabled       bool
 	strategy      modeStrategy
 	forceIsolated bool
+	transaction   *lifecycleTransaction
 }
 
 // New creates a new Docker plugin

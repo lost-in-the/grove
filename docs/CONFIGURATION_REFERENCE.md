@@ -495,6 +495,11 @@ enabled = true                     # bool
 # Default: 5
 max_slots = 5                      # int
 
+# Optional shared slot pool identity. Default: canonical external.path.
+# Use the same existing directory across projects sharing slot-indexed resources.
+# Relative paths resolve against the main project root; symlinks are canonicalized.
+# pool_path = "../shared-pool"       # string
+
 # Service names in the agent template compose file.
 # Required when enabled = true.
 services = ["web", "worker"]       # string array (required when enabled)

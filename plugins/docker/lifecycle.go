@@ -21,18 +21,44 @@ type checkoutLifecycle struct {
 // UpCheckout resumes known isolated intent without requiring shell exports.
 // With no isolated evidence it retains the existing shared/local startup behavior.
 func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) error {
+	tx, err := beginLifecycle(ctx, p.cfg)
+	if err != nil {
+		return err
+	}
+	defer tx.close()
+	p.transaction = tx
+	defer func() { p.transaction = nil }()
+	if tx != nil {
+		if err := tx.restore(checkout); err != nil {
+			return err
+		}
+	}
+
 	plan, err := p.checkoutLifecycle(ctx, checkout)
 	if err != nil {
 		return err
 	}
 	if plan == nil {
+		if tx != nil && !detach {
+			return fmt.Errorf("coordinated lifecycle requires detached startup")
+		}
 		return p.Up(checkout, detach)
+	}
+	if !detach {
+		return fmt.Errorf("coordinated isolated startup requires --detach; follow logs after startup")
+	}
+	if plan.slot > 0 {
+		if err := tx.claim(plan.root, plan.slot); err != nil {
+			return err
+		}
 	}
 	if err := plan.strategy.slots.rememberCheckout(plan.root, plan.expected, plan.slot); err != nil {
 		return err
 	}
 	plan.strategy.lifecyclePath = plan.root
 	plan.strategy.lifecycleSlot = plan.slot
+	plan.strategy.transaction = tx
+	plan.strategy.lifecycleContext = ctx
 	p.strategy = plan.strategy
 	return p.Up(plan.root, detach)
 }
@@ -40,6 +66,19 @@ func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) e
 // DownCheckout refuses shared fallback in an isolated-capable project. A stopped
 // intent is an idempotent no-op, and failed teardown retains its reservation.
 func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
+	tx, err := beginLifecycle(ctx, p.cfg)
+	if err != nil {
+		return err
+	}
+	defer tx.close()
+	p.transaction = tx
+	defer func() { p.transaction = nil }()
+	if tx != nil {
+		if err := tx.restore(checkout); err != nil {
+			return err
+		}
+	}
+
 	plan, err := p.checkoutLifecycle(ctx, checkout)
 	if err != nil {
 		return err
@@ -54,6 +93,9 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 		return nil
 	}
 	s := plan.strategy
+	if err := tx.claim(plan.root, plan.slot); err != nil {
+		return err
+	}
 	// Persist verified recovery before mutation so retries keep the same intent.
 	if err := s.slots.rememberCheckout(plan.root, plan.expected, plan.slot); err != nil {
 		return err
@@ -62,7 +104,7 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 		cmd := agentComposeCommand(s.composePath(), s.resolveTemplatePaths(), s.composeProjectName(plan.slot), s.agentEnv(plan.root, plan.slot), "down")
 		cmd.Stdout = os.Stderr
 		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		if err := tx.run(ctx, cmd); err != nil {
 			return fmt.Errorf("failed to stop checkout stack: %w", err)
 		}
 		remaining, err := inspectRuntimeContainers(ctx, "label=com.docker.compose.project="+s.composeProjectName(plan.slot))
@@ -73,7 +115,10 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 			return fmt.Errorf("checkout stack still has containers; reservation retained")
 		}
 	}
-	return s.slots.rememberCheckout(plan.root, plan.slot, 0)
+	if err := s.slots.rememberCheckout(plan.root, plan.slot, 0); err != nil {
+		return err
+	}
+	return tx.release(plan.root, plan.slot)
 }
 
 func (p *Plugin) checkoutLifecycle(ctx context.Context, checkout string) (*checkoutLifecycle, error) {
@@ -150,7 +195,7 @@ func (p *Plugin) checkoutLifecycle(ctx context.Context, checkout string) (*check
 		if occupant.Project != s.composeProjectName(number) || number == observed || (known && number == record.Slot) {
 			continue
 		}
-		accounted := false
+		accounted := p.transaction != nil && p.transaction.accountsFor(occupant.Project, number)
 		for _, other := range records {
 			if other.Slot == number && other.CheckoutPath != "" {
 				accounted = true

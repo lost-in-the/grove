@@ -20,12 +20,14 @@ import (
 // agentExternalStrategy implements the docker mode for agent worktrees that run
 // independent stacks (not sharing the main compose services).
 type agentExternalStrategy struct {
-	cfg           *config.Config
-	ext           *config.ExternalComposeConfig
-	agent         *config.AgentStackConfig
-	slots         *SlotManager
-	lifecyclePath string
-	lifecycleSlot int
+	cfg              *config.Config
+	ext              *config.ExternalComposeConfig
+	agent            *config.AgentStackConfig
+	slots            *SlotManager
+	lifecyclePath    string
+	lifecycleSlot    int
+	transaction      *lifecycleTransaction
+	lifecycleContext context.Context
 }
 
 func newAgentExternalStrategy(cfg *config.Config) *agentExternalStrategy {
@@ -151,7 +153,11 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 				excluded[occupied] = true
 			}
 		}
-		slot, err = s.slots.allocateCheckout(s.lifecyclePath, excluded)
+		if s.transaction != nil {
+			slot, err = s.transaction.allocate(s.lifecyclePath, excluded)
+		} else {
+			slot, err = s.slots.allocateCheckout(s.lifecyclePath, excluded)
+		}
 	} else {
 		slot, err = s.slots.AllocateExcluding(wtName, excluded)
 	}
@@ -197,7 +203,11 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	cmd := agentComposeCommand(composePath, templatePaths, projectName, env, args...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = stderrScan
-	if err := cmd.Run(); err != nil {
+	run := cmd.Run
+	if s.transaction != nil {
+		run = func() error { return s.transaction.run(s.lifecycleContext, cmd) }
+	}
+	if err := run(); err != nil {
 		stderrScan.Flush()
 		if holder, ok := s.foreignSlotHolder(composePath, slot, projectName); ok {
 			if s.lifecyclePath != "" {

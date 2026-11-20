@@ -91,13 +91,14 @@ CLI `up` resumes verified checkout-owned isolated intent even in fresh processes
 CLI `down` requires verified isolated ownership when agent stacks are enabled,
 retains intent after freeing the slot, and never falls through to shared teardown.
 See [checkout-owned lifecycle](../../docs/COMMAND_SPECIFICATIONS.md#checkout-owned-isolated-lifecycle)
-for recovery, ledger compatibility, and snapshot limits.
+for recovery and ledger compatibility, and [lifecycle coordination](../../docs/LIFECYCLE_COORDINATION.md)
+for cross-project pool configuration and transaction limits.
 
 The slot is allocated automatically (lowest free, numbered from 1); there is no
 `--slot` flag. Each isolated stack gets:
 - A unique compose project name (`{project}-agent-{N}`, where N is the slot)
 - Its own set of containers with port offsets based on the slot number
-- An isolated database volume
+- Database and volume separation as defined by the template
 
 **Checking active stacks:**
 

@@ -50,6 +50,7 @@ template_path = %q
 }
 
 func TestSlotDiscoveryCLIRealCompose(t *testing.T) {
+	isolateLifecycleHome(t)
 	requireDocker(t)
 	binary := buildGroveBinary(t)
 	for _, absolute := range []bool{false, true} {

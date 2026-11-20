@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Local CLI isolated lifecycle transactions now coordinate across project ledgers with durable shared claims, canonical pool identities, and child-held locks across parent interruption.
 - Checkout-owned CLI isolated lifecycle: fresh-process up/down verify canonical reservations and runtime mounts, remember stopped intent, and refuse ambiguous ownership or unsafe shared teardown.
 - `grove resolve --json --service <service>` reports a versioned, read-only checkout/runtime snapshot verified through Compose labels and bind mounts.
 - **PR review.** `enter` on a pull request (in the PR browser or in Find) opens a full-screen review with four tabs. The files tab shows the diff file by file with line numbers, a folder rail with `+/-` counts (`t` shows or hides it), `J` / `K` between files, `v` to mark a file viewed (kept across restarts until the file changes), and `z` to fold runs of removed lines. The review opens on the conversation: comments, reviews, and review threads in order, with a check summary; `enter` on a thread opens its file at its line. The commits tab lists the PR's commits, and `enter` shows one commit's files (`a` returns to all). The checks tab lists every check, failing first. `enter` in the files tab opens the file in your editor at the line in view.

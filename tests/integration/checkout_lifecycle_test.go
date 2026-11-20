@@ -16,6 +16,7 @@ import (
 )
 
 func TestCheckoutLifecycleFreshProcess(t *testing.T) {
+	isolateLifecycleHome(t)
 	requireDocker(t)
 	binary := buildGroveBinary(t)
 	repo := testhelper.SetupRailsFixture(t)

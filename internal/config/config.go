@@ -188,6 +188,7 @@ func (e *ExternalComposeConfig) MountDestPath() string {
 
 // AgentStackConfig configures agent stack support for external compose mode.
 type AgentStackConfig struct {
+	PoolPath string   `toml:"pool_path"` // Shared resource-pool directory; defaults to external.path.
 	Enabled  *bool    `toml:"enabled"`
 	MaxSlots int      `toml:"max_slots"`
 	Services []string `toml:"services"`
@@ -544,6 +545,9 @@ func mergeAgentStackConfig(base, override *AgentStackConfig) *AgentStackConfig {
 	}
 	if len(override.Services) > 0 {
 		merged.Services = override.Services
+	}
+	if override.PoolPath != "" {
+		merged.PoolPath = override.PoolPath
 	}
 	if override.TemplatePath != "" {
 		merged.TemplatePath = override.TemplatePath

@@ -260,3 +260,18 @@ services = ["app"]
 		t.Errorf("External.Path = %q (resolved %q), want %q", got, gotResolved, want)
 	}
 }
+
+func TestLifecyclePoolPathIsProjectRelative(t *testing.T) {
+	cfg := LoadDefaults()
+	cfg.Plugins.Docker.External = &ExternalComposeConfig{Path: "../stack", Agent: &AgentStackConfig{PoolPath: "../pool"}}
+	if err := resolveProjectPaths(cfg, "/workspace/project"); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Plugins.Docker.External.Agent.PoolPath; got != "/workspace/pool" {
+		t.Fatalf("pool path = %q", got)
+	}
+	base := &AgentStackConfig{PoolPath: "/workspace/old"}
+	if got := mergeAgentStackConfig(base, cfg.Plugins.Docker.External.Agent).PoolPath; got != "/workspace/pool" {
+		t.Fatalf("pool merge = %q", got)
+	}
+}

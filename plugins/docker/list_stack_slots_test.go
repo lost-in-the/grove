@@ -15,6 +15,7 @@ import (
 // and compare it against what grove resolves.
 func newTestAgentConfigWithSlots(t *testing.T, projectName, composePath string) *config.Config {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	enabled := true
 	return &config.Config{
 		ProjectName: projectName,
