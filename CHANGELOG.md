@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add read-only `reconcile --json` plans and explicitly selected, coordinated metadata-only recovery with non-owning historical holds and retryable version 2 journals. Ownership uncertainty blocks; proven disjoint Compose groups do not block unrelated metadata actions.
+
 ### Added
 - Verified checkout routing for logs/restart and exec hooks; coordinated switch/auto-up and worktree removal, with explicit refusals for unsupported mutation and reconciliation paths.
 - Isolated startup automatically enrolls verified legacy reservations without restarting existing stacks; inconsistent legacy ownership remains blocked with slot-specific diagnostics.

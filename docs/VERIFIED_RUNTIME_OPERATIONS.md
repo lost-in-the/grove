@@ -58,14 +58,16 @@ Only successful Git removal clears that checkout's zero-slot intent.
 
 An interrupted metadata cleanup can leave conservative stopped intent after Git
 removal. Already-missing checkouts, manual Git/editor/Herdr removals, historical
-namespace mismatches, and inconsistent legacy ledgers require separate explicit
-reconciliation. Repeated `down` is idempotent; repeated `rm` reports that the target
+namespace mismatches, and inconsistent legacy ledgers use the separate explicit
+[reconciliation contract](RUNTIME_RECONCILIATION.md); insufficient proof still blocks.
+Repeated `down` is idempotent; repeated `rm` reports that the target
 is missing and does not infer ownership or delete other state. Unknown containers
 and volumes are never reclaimed. External shell hooks, manual Compose/Git clients,
 older binaries, other users/homes, and other machines can bypass coordination.
 
-Following logs releases coordination after inspection and uses only the captured
-ID. Concurrent teardown may end logs or report that ID missing; it cannot retarget
+Logs perform read-only ownership inspection without creating coordination files
+and use only the captured ID. Concurrent teardown may end logs or report that ID
+missing; it cannot retarget
 a replacement container. Restart and exec hold coordination until their client
 exits, including if Grove alone is killed. There is no lifetime lease or distributed
 transaction. Remote endpoints and unsupported platform locking still fail closed.

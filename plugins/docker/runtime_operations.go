@@ -71,11 +71,13 @@ func (p *Plugin) LogsCheckout(ctx context.Context, checkout, service string, fol
 		return p.strategy.Logs(checkout, service, follow)
 	}
 	ids, err := func() ([]string, error) {
-		tx, err := beginLifecycle(ctx, p.cfg)
+		tx, err := readLifecycle(p.cfg)
 		if err != nil {
 			return nil, err
 		}
-		defer tx.close()
+		if tx.registry.Pending != nil {
+			return nil, fmt.Errorf("pending reconciliation; logs cannot verify stable ownership")
+		}
 		p.transaction = tx
 		defer func() { p.transaction = nil }()
 		var services []string

@@ -23,8 +23,11 @@ type lifecycleTransaction struct {
 	registry lifecycleRegistry
 }
 type lifecycleRegistry struct {
-	Version int              `json:"version"`
-	Claims  []lifecycleClaim `json:"claims"`
+	Version int                     `json:"version"`
+	Claims  []lifecycleClaim        `json:"claims"`
+	Holds   []reconciliationHold    `json:"holds,omitempty"`
+	History []reconciliationReceipt `json:"history,omitempty"`
+	Pending *reconciliationPending  `json:"pending,omitempty"`
 }
 type lifecycleClaim struct {
 	Pool     string `json:"pool"`
@@ -35,8 +38,7 @@ type lifecycleClaim struct {
 }
 
 func beginLifecycle(ctx context.Context, cfg *config.Config) (*lifecycleTransaction, error) {
-	sm := buildSlotManager(cfg)
-	if sm == nil {
+	if buildSlotManager(cfg) == nil {
 		return nil, nil
 	}
 	home, err := os.UserHomeDir()
@@ -51,8 +53,31 @@ func beginLifecycle(ctx context.Context, cfg *config.Config) (*lifecycleTransact
 	if err != nil {
 		return nil, err
 	}
-	tx := &lifecycleTransaction{lock: lock, file: filepath.Join(dir, "claims.json"), cfg: cfg, registry: lifecycleRegistry{Version: 1}}
-	fail := func(err error) (*lifecycleTransaction, error) { tx.close(); return nil, err }
+	tx, err := readLifecycle(cfg)
+	if err != nil {
+		closeLifecycle(lock)
+		return nil, err
+	}
+	tx.lock = lock
+	if tx.registry.Pending != nil {
+		tx.close()
+		return nil, fmt.Errorf("pending reconciliation %s; retry its exact saved plan and selection", tx.registry.Pending.ID)
+	}
+	return tx, nil
+}
+
+// readLifecycle never creates locks, directories, or metadata.
+func readLifecycle(cfg *config.Config) (*lifecycleTransaction, error) {
+	sm := buildSlotManager(cfg)
+	if sm == nil {
+		return nil, fmt.Errorf("reconciliation requires configured external agent stacks")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	tx := &lifecycleTransaction{file: filepath.Join(home, ".config", "grove", "lifecycle", "claims.json"), cfg: cfg, registry: lifecycleRegistry{Version: 1, Claims: []lifecycleClaim{}}}
+	fail := func(err error) (*lifecycleTransaction, error) { return nil, err }
 	pool := cfg.Plugins.Docker.External.Agent.PoolPath
 	if pool == "" {
 		pool = resolveComposePath(cfg.Plugins.Docker.External.Path)
@@ -75,7 +100,7 @@ func beginLifecycle(ctx context.Context, cfg *config.Config) (*lifecycleTransact
 	}
 	if err == nil {
 		var registry lifecycleRegistry
-		if err := json.Unmarshal(data, &registry); err != nil {
+		if err := strictReconcileJSON(data, &registry); err != nil {
 			return fail(fmt.Errorf("decode lifecycle claims: %w", err))
 		}
 		if registry.Claims == nil {
@@ -83,22 +108,11 @@ func beginLifecycle(ctx context.Context, cfg *config.Config) (*lifecycleTransact
 		}
 		tx.registry = registry
 	}
-	if tx.registry.Version != 1 {
+	if tx.registry.Version != 1 && tx.registry.Version != 2 {
 		return fail(fmt.Errorf("unsupported lifecycle claim version"))
 	}
-	pools, projects, checkouts := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, c := range tx.registry.Claims {
-		for _, path := range []string{c.Pool, c.Checkout, c.Ledger} {
-			canonical, err := canonicalFuturePath(path)
-			if err != nil || canonical != path {
-				return fail(fmt.Errorf("noncanonical lifecycle claim; explicit reconciliation required"))
-			}
-		}
-		key := fmt.Sprintf("%s\x00%d", c.Pool, c.Slot)
-		if c.Slot < 1 || c.Project == "" || !filepath.IsAbs(c.Pool) || !filepath.IsAbs(c.Checkout) || !filepath.IsAbs(c.Ledger) || pools[key] || projects[c.Project] || checkouts[c.Checkout] {
-			return fail(fmt.Errorf("ambiguous lifecycle claims; explicit reconciliation required"))
-		}
-		pools[key], projects[c.Project], checkouts[c.Checkout] = true, true, true
+	if err := validateReconciliationRegistry(tx.registry); err != nil {
+		return fail(err)
 	}
 	return tx, nil
 }
@@ -127,7 +141,7 @@ func canonicalFuturePath(path string) (string, error) {
 }
 
 func (tx *lifecycleTransaction) close() {
-	if tx != nil {
+	if tx != nil && tx.lock != nil {
 		closeLifecycle(tx.lock)
 	}
 }
@@ -181,6 +195,9 @@ func (tx *lifecycleTransaction) claim(root string, slot int) error {
 // addClaim validates a staged claim without persisting it.
 func (tx *lifecycleTransaction) addClaim(root string, slot int) error {
 	project := AgentComposeProjectName(tx.cfg, slot)
+	if tx.held(slot, project) {
+		return fmt.Errorf("slot or namespace has a non-owning reconciliation hold; ownership cannot be adopted")
+	}
 	for _, c := range tx.registry.Claims {
 		if c.Checkout == root {
 			if c.Pool == tx.pool && c.Slot == slot && c.Project == project && c.Ledger == tx.ledger {
@@ -225,6 +242,9 @@ func (tx *lifecycleTransaction) allocate(root string, excluded map[int]bool) (in
 		return own.Slot, nil
 	}
 	for n := 1; n <= sm.maxSlots; n++ {
+		if tx.held(n, AgentComposeProjectName(tx.cfg, n)) {
+			continue
+		}
 		if excluded[n] {
 			continue
 		}
@@ -265,6 +285,9 @@ func (tx *lifecycleTransaction) release(root string, slot int) error {
 }
 
 func (tx *lifecycleTransaction) accountsFor(project string, slot int) bool {
+	if tx.held(slot, project) {
+		return true
+	}
 	for _, c := range tx.registry.Claims {
 		if c.Pool == tx.pool && c.Project == project && c.Slot == slot {
 			return true

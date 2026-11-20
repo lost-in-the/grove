@@ -262,6 +262,9 @@ func checkoutRecord(records []SlotInfo, root string) (SlotInfo, bool, error) {
 			paths[r.CheckoutPath] = true
 		}
 		names[r.Worktree] = true
+		if root == "" {
+			continue
+		} // validation-only callers have no checkout to select
 		if r.Worktree != filepath.Base(root) && r.CheckoutPath != root {
 			continue
 		}

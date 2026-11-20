@@ -1561,6 +1561,18 @@ Arguments:
 
 ---
 
+### grove reconcile
+
+Unreleased metadata-only reconciliation for coordinated external agent stacks.
+`grove reconcile --json` produces a read-only versioned plan from the caller's
+canonical project. `grove reconcile --json --apply <private-plan> --select <ids>`
+revalidates and applies selected metadata actions under lifecycle coordination.
+`--select proven` only retires provably orphaned zero-slot intents; reservations
+and historical holds require individual action IDs. Errors use structured JSON
+stderr and nonzero exit status. Containers, volumes, hooks and shared env remain
+untouched. Explicit application upgrades the shared registry to version 2.
+See [reconciliation contract and recovery](RUNTIME_RECONCILIATION.md) before use.
+
 ### grove resolve
 
 **Purpose:** Read-only checkout-to-container resolution for a fresh process.

@@ -566,3 +566,11 @@ Apache 2.0 - see [LICENSE](../../LICENSE)
 
 For native logs/restart, switch/creation hooks, managed removal, and explicit
 unsupported-path refusals, see [verified runtime operations](../../docs/VERIFIED_RUNTIME_OPERATIONS.md).
+
+## Explicit metadata reconciliation
+
+`grove reconcile --json` diagnoses reservations, intents, claims and runtime evidence
+without writes. Selected application can retain historical conflicts as non-owning
+holds while preserving containers and shared resources. See the unreleased
+[reconciliation contract](../../docs/RUNTIME_RECONCILIATION.md) for selection,
+registry version 2 compatibility, relevance bounds and interrupted-write recovery.

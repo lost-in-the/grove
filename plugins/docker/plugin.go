@@ -263,6 +263,13 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 	if sm == nil {
 		return nil, ErrAgentStackNotConfigured
 	}
+	tx, err := readLifecycle(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if tx.registry.Pending != nil {
+		return nil, fmt.Errorf("pending reconciliation; inspect grove reconcile --json")
+	}
 	local, err := sm.ListActive()
 	if err != nil {
 		return nil, err
@@ -287,6 +294,11 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 		slotNums[slot] = struct{}{}
 	}
 
+	for _, h := range tx.registry.Holds {
+		if h.Pool == tx.pool {
+			slotNums[h.Slot] = struct{}{}
+		}
+	}
 	result := make([]StackSlotStatus, 0, len(slotNums))
 	for slot := range slotNums {
 		ownProject := AgentComposeProjectName(cfg, slot)
@@ -295,6 +307,12 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 
 		status := StackSlotStatus{Slot: slot}
 		switch {
+		case tx.held(slot, ownProject):
+			status.Foreign = true
+			status.Running = seen && occupant.Running
+			if seen {
+				status.Project = occupant.Project
+			}
 		case seen && occupant.Project != ownProject:
 			// Ground truth says a different grove project's compose stack
 			// holds this slot — trust it over a possibly-stale local record.

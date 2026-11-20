@@ -83,8 +83,9 @@ checkout, `grove resolve --json --service <service>`. Both are read-only. Correc
 configuration or restore the intended worktree/runtime only when ownership is
 independently known; do not relabel a foreign runtime, reset ledgers, or rewrite
 ownership merely to bypass refusal. A stale reservation with no runtime evidence
-and no durable canonical claim needs explicit reconciliation, which is a follow-up.
-This increment cannot repair an inconsistent historical ledger automatically.
+and no durable canonical claim remains blocked. Explicit
+[metadata-only reconciliation](RUNTIME_RECONCILIATION.md) can set aside uniquely
+verified historical conflicts as non-owning holds; it never guesses unseen owners.
 
 Before enabling concurrent upgraded clients on an existing pool, serialize the
 first upgraded startup for each participating ledger. Reservations in an unseen
@@ -98,7 +99,7 @@ Compose, templates that ignore slot separation, and external changes can bypass
 coordination. Remote Docker endpoints remain unsupported for checkout ownership.
 Windows coordinated lifecycle fails closed until equivalent child-held locking is
 implemented. Supported hooks, switch, managed removal, logs, restart, and auto-up use the
-verified entrypoint contract. Unsupported mutation and reconciliation paths
+verified entrypoint contract. Unsupported mutation paths
 explicitly refuse in agent-enabled projects. No shared stacks, unknown containers, or volumes are
 reclaimed by the claim registry. Database and network isolation depend on templates.
 

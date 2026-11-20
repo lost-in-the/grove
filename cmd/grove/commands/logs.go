@@ -35,9 +35,11 @@ Examples:
   grove logs web       # Show logs from 'web' service only
   grove logs -f=false  # Show logs without following
   w logs db            # Using alias`,
-	RunE: RequireGroveContext(func(cmd *cobra.Command, args []string, ctx *GroveContext) error {
+	PersistentPreRun:   func(cmd *cobra.Command, args []string) {},
+	PersistentPostRunE: func(cmd *cobra.Command, args []string) error { return nil },
+	RunE: func(cmd *cobra.Command, args []string) error {
 		// Canonical caller checkout, including subdirectory invocations.
-		root, err := currentWorktreeRoot(ctx)
+		cfg, root, err := readOnlyRuntimeContext(cmd.Context())
 		if err != nil {
 			return err
 		}
@@ -50,7 +52,7 @@ Examples:
 
 		// Create docker plugin — auto-detect isolated stacks
 		plugin := docker.New()
-		if err := plugin.Init(ctx.Config); err != nil {
+		if err := plugin.Init(cfg); err != nil {
 			return fmt.Errorf("failed to initialize docker plugin: %w", err)
 		}
 
@@ -60,5 +62,5 @@ Examples:
 		}
 
 		return nil
-	}),
+	},
 }
