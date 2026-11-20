@@ -16,6 +16,7 @@ type checkoutLifecycle struct {
 	slot       int
 	expected   int
 	containers int
+	known      bool
 }
 
 // UpCheckout resumes known isolated intent without requiring shell exports.
@@ -40,6 +41,9 @@ func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) e
 	plan, err := p.checkoutLifecycle(ctx, checkout)
 	if err != nil {
 		return err
+	}
+	if p.resumeOnly && (plan == nil || (plan.slot == 0 && !plan.known)) {
+		return fmt.Errorf("no existing isolated runtime or intent; run grove up --isolated for first allocation")
 	}
 	if plan == nil {
 		if tx != nil && !detach {
@@ -92,6 +96,10 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 		}
 		return p.Down(checkout)
 	}
+	return p.stopCheckoutPlan(ctx, tx, plan)
+}
+
+func (p *Plugin) stopCheckoutPlan(ctx context.Context, tx *lifecycleTransaction, plan *checkoutLifecycle) error {
 	if plan.slot == 0 {
 		return nil
 	}
@@ -219,7 +227,7 @@ func (p *Plugin) checkoutLifecycle(ctx context.Context, checkout string) (*check
 	if observed > 0 {
 		slot = observed
 	}
-	plan := &checkoutLifecycle{strategy: s, root: root, slot: slot, expected: record.Slot}
+	plan := &checkoutLifecycle{strategy: s, root: root, slot: slot, expected: record.Slot, known: known}
 	if slot == 0 {
 		return plan, nil
 	}

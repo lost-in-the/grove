@@ -563,3 +563,6 @@ See the [Plugin Development Guide](../../docs/PLUGIN_DEVELOPMENT.md) for more in
 ## License
 
 Apache 2.0 - see [LICENSE](../../LICENSE)
+
+For native logs/restart, switch/creation hooks, managed removal, and explicit
+unsupported-path refusals, see [verified runtime operations](../../docs/VERIFIED_RUNTIME_OPERATIONS.md).

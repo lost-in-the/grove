@@ -7,9 +7,11 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/lost-in-the/grove/internal/config"
 	"github.com/lost-in-the/grove/internal/state"
 	"github.com/lost-in-the/grove/internal/tuilog"
 	"github.com/lost-in-the/grove/internal/worktree"
+	"github.com/lost-in-the/grove/plugins/docker"
 )
 
 // RenameState holds the state for the rename overlay.
@@ -41,8 +43,11 @@ type renameCompleteMsg struct {
 }
 
 // renameWorktreeCmd performs the rename operation asynchronously.
-func renameWorktreeCmd(mgr *worktree.Manager, stateMgr *state.Manager, oldName, newName string) tea.Cmd {
+func renameWorktreeCmd(mgr *worktree.Manager, stateMgr *state.Manager, oldName, newName string, cfg *config.Config) tea.Cmd {
 	return func() tea.Msg {
+		if docker.CoordinatedLifecycle(cfg) {
+			return renameCompleteMsg{oldName: oldName, newName: newName, err: fmt.Errorf("rename requires runtime identity migration; no worktree or runtime changed")}
+		}
 		projectName := mgr.GetProjectName()
 
 		// Step 1: Move the git worktree

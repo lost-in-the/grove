@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -333,9 +334,12 @@ func currentWorktreeRoot(ctx *GroveContext) (string, error) {
 // removeWorktreeWithHooks runs the shared removal sequence used by `grove rm`
 // and `grove trim`: user pre-remove hooks (hooks.toml), the plugin pre-remove
 // hook (e.g. stop agent stacks), git worktree removal, state cleanup, and
-// tmux session kill. Returns an error only when the git removal itself fails;
-// ancillary failures are warned and skipped.
+// tmux session kill. Required hooks, ownership verification, teardown, and Git
+// removal must succeed before the checkout can be considered removed.
 func removeWorktreeWithHooks(ctx *GroveContext, mgr *worktree.Manager, w *cli.Writer, projectName, name, wtPath, branchName string, force bool) error {
+	if err := mgr.CheckRemovalTarget(name, wtPath); err != nil {
+		return err
+	}
 	// Execute pre-remove hooks (user hooks from hooks.toml). Pin resolution to
 	// the main worktree's .grove — a no-arg NewExecutor() resolves from cwd and
 	// would honor a linked worktree's own hooks.toml when `grove rm B` runs from
@@ -366,14 +370,15 @@ func removeWorktreeWithHooks(ctx *GroveContext, mgr *worktree.Manager, w *cli.Wr
 		Worktree:     name,
 		Config:       ctx.Config,
 		WorktreePath: wtPath,
+		Data:         map[string]interface{}{"docker_coordinated_removal": true},
 		MainPath:     ctx.ProjectRoot,
 	}
 	if err := hooks.Fire(hooks.EventPreRemove, pluginHookCtx); err != nil {
-		cli.Warning(w, "Pre-remove plugin hook failed: %v", err)
+		return fmt.Errorf("pre-remove plugin hook failed; worktree retained: %w", err)
 	}
 
 	// Remove worktree — the critical step, done before tmux kill
-	if err := mgr.Remove(name, force); err != nil {
+	if err := docker.RemoveCheckout(context.Background(), ctx.Config, wtPath, func(run func(*exec.Cmd) error) error { return mgr.RemoveWithRunner(name, force, wtPath, run) }); err != nil {
 		return fmt.Errorf("failed to remove worktree: %w", err)
 	}
 
@@ -576,7 +581,9 @@ func setupCreatedWorktree(ctx *GroveContext, mgr *worktree.Manager, name, branch
 		cli.Warning(cli.NewStderr(), "Bootstrap failed: %v", err)
 	}
 
-	autoStartDocker(w, ctx.Config, wt.Path, opts.Up, opts.NoDocker, opts.JSONOutput)
+	if err := autoStartDocker(w, ctx.Config, wt.Path, opts.Up, opts.NoDocker, opts.JSONOutput); err != nil {
+		return wt, prov, err
+	}
 	return wt, prov, nil
 }
 
@@ -589,21 +596,19 @@ func wantsStackUp(cfg *config.Config, up, noDocker bool) bool {
 // autoStartDocker starts the Docker stack for a new worktree if configured.
 // The decision (docker.ShouldAutoUp) and the stack start (docker.AutoUp) are
 // shared with the TUI create path so both surfaces provision identically.
-func autoStartDocker(w *cli.Writer, cfg *config.Config, wtPath string, up, noDocker, jsonOutput bool) {
+func autoStartDocker(w *cli.Writer, cfg *config.Config, wtPath string, up, noDocker, jsonOutput bool) error {
 	if !wantsStackUp(cfg, up, noDocker) {
-		return
+		return nil
 	}
 	if !jsonOutput {
 		cli.Step(w, "Bringing the stack up...")
 	}
 	started, err := docker.AutoUp(cfg, wtPath)
 	if err != nil {
-		if !jsonOutput {
-			cli.Warning(w, "Could not bring the stack up: %v", err)
-		}
-		return
+		return fmt.Errorf("worktree created but automatic runtime startup failed: %w", err)
 	}
 	if started && !jsonOutput {
 		cli.Success(w, "Stack is up")
 	}
+	return nil
 }

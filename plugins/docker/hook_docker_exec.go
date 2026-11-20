@@ -15,6 +15,9 @@ import (
 // (one grove doesn't lifecycle, e.g. a long-running dev shell). Bypasses
 // compose entirely and uses raw `docker exec`.
 func (p *Plugin) dockerExecHandler(action *hooks.HookAction, ctx *hooks.ExecutionContext, vars *hooks.Variables) error {
+	if CoordinatedLifecycle(p.cfg) {
+		return fmt.Errorf("named docker:exec hooks are not checkout verified in agent-enabled projects; use docker:compose mode=exec with a service")
+	}
 	container := vars.Interpolate(action.Container)
 	if container == "" {
 		return fmt.Errorf("docker:exec hook: 'container' is required")

@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -54,6 +55,7 @@ type Plugin struct {
 	cfg           *config.Config
 	enabled       bool
 	strategy      modeStrategy
+	resumeOnly    bool
 	forceIsolated bool
 	transaction   *lifecycleTransaction
 }
@@ -136,6 +138,14 @@ func (p *Plugin) onPostSwitch(ctx *hooks.Context) error {
 	if p.strategy == nil || switchHooksOff(ctx) {
 		return nil
 	}
+	if CoordinatedLifecycle(p.cfg) {
+		if !confirmSwitchAction(dockerAutoStart(p.cfg, true), ctx, promptStartContainers, true) {
+			return nil
+		}
+		p.resumeOnly = true
+		defer func() { p.resumeOnly = false }()
+		return p.UpCheckout(context.Background(), ctx.WorktreePath, true)
+	}
 	return p.strategy.OnPostSwitch(ctx)
 }
 
@@ -143,6 +153,15 @@ func (p *Plugin) onPostSwitch(ctx *hooks.Context) error {
 func (p *Plugin) onPreSwitch(ctx *hooks.Context) error {
 	if p.strategy == nil || switchHooksOff(ctx) {
 		return nil
+	}
+	if CoordinatedLifecycle(p.cfg) {
+		if !confirmSwitchAction(dockerAutoStop(p.cfg, false), ctx, promptStopContainers, false) {
+			return nil
+		}
+		if ctx.PrevWorktreePath == "" {
+			return fmt.Errorf("auto-stop requires the canonical previous checkout path")
+		}
+		return p.DownCheckout(context.Background(), ctx.PrevWorktreePath)
 	}
 	return p.strategy.OnPreSwitch(ctx)
 }
@@ -164,66 +183,16 @@ func (p *Plugin) onPreRemove(ctx *hooks.Context) error {
 		return nil
 	}
 
-	// Phase 1: env var cleanup runs whenever an external strategy is active.
-	if ext, ok := p.strategy.(*externalStrategy); ok {
-		if err := ext.removeEnvVar(ctx.WorktreePath); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: failed to clean %s from %s: %v\n",
-				ext.ext.EnvVar, ext.ext.EnvFileName(), err)
+	if CoordinatedLifecycle(p.cfg) {
+		if guarded, ok := ctx.Data["docker_coordinated_removal"].(bool); ok && guarded {
+			return nil
 		}
+		return fmt.Errorf("isolated removal requires the coordinated rm/trim/dashboard path; direct pre-remove teardown is refused")
 	}
-
-	// Phase 2: agent slot teardown. Runs whenever the project has agent stacks
-	// configured, even if the active strategy is plain external — covers
-	// `grove rm` from a shell that didn't set GROVE_AGENT_MODE=1, where the
-	// non-agent strategy was selected at plugin init but the worktree being
-	// removed still owns a slot in .slots.json. Without this, the slot would
-	// leak whenever rm was invoked without the env var.
-	agent := p.agentStrategyForTeardown()
-	if agent == nil {
-		return nil
+	if ext, ok := p.strategy.(*externalStrategy); ok {
+		return ext.removeEnvVar(ctx.WorktreePath)
 	}
-	wtName := filepath.Base(ctx.WorktreePath)
-	slot, _ := agent.slots.FindSlot(wtName)
-	if slot == 0 {
-		return nil
-	}
-	fmt.Fprintf(os.Stderr, "Stopping agent stack for '%s'...\n", ctx.Worktree)
-	downErr := agent.Down(ctx.WorktreePath)
-	if downErr == nil {
-		// Down() releases the slot itself on success.
-		return nil
-	}
-	// Down failed — the worktree is being removed regardless, so a leaked slot
-	// would point at nothing. Free it so it can be reused. Surface the original
-	// teardown error to the caller.
-	if relErr := agent.slots.Release(wtName); relErr != nil {
-		fmt.Fprintf(os.Stderr, "warning: failed to release agent slot %d after teardown failure: %v\n", slot, relErr)
-	}
-	return downErr
-}
-
-// agentStrategyForTeardown returns the agent strategy to use for slot
-// teardown during pre-remove. Falls back to constructing a transient agent
-// strategy when the active strategy is plain external but the project has
-// agent stacks configured — necessary so `grove rm` releases slots even when
-// invoked without GROVE_AGENT_MODE=1 set.
-//
-// Returns nil when the project doesn't use agent stacks at all.
-func (p *Plugin) agentStrategyForTeardown() *agentExternalStrategy {
-	if a, ok := p.strategy.(*agentExternalStrategy); ok {
-		return a
-	}
-	if p.cfg == nil {
-		return nil
-	}
-	ext := p.cfg.Plugins.Docker.External
-	if ext == nil || ext.Agent == nil {
-		return nil
-	}
-	if ext.Agent.Enabled == nil || !*ext.Agent.Enabled {
-		return nil
-	}
-	return newAgentExternalStrategy(p.cfg)
+	return nil
 }
 
 // SetIsolated forces the plugin to use the agent external strategy,
@@ -423,6 +392,12 @@ func (p *Plugin) Up(worktreePath string, detach bool) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
+	if CoordinatedLifecycle(p.cfg) && p.transaction == nil {
+		return p.UpCheckout(context.Background(), worktreePath, detach)
+	}
+	if external, ok := p.strategy.(*externalStrategy); ok {
+		external.transaction = p.transaction
+	}
 	return p.strategy.Up(worktreePath, detach)
 }
 
@@ -430,6 +405,9 @@ func (p *Plugin) Up(worktreePath string, detach bool) error {
 func (p *Plugin) Down(worktreePath string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
+	}
+	if CoordinatedLifecycle(p.cfg) && p.transaction == nil {
+		return p.DownCheckout(context.Background(), worktreePath)
 	}
 	return p.strategy.Down(worktreePath)
 }
@@ -439,7 +417,7 @@ func (p *Plugin) Logs(worktreePath string, service string, follow bool) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
-	return p.strategy.Logs(worktreePath, service, follow)
+	return p.LogsCheckout(context.Background(), worktreePath, service, follow)
 }
 
 // Restart restarts a service
@@ -447,13 +425,20 @@ func (p *Plugin) Restart(worktreePath string, service string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
-	return p.strategy.Restart(worktreePath, service)
+	var services []string
+	if service != "" {
+		services = []string{service}
+	}
+	return p.RestartCheckout(context.Background(), worktreePath, services)
 }
 
 // Run executes a command in a fresh ephemeral container for a worktree
 func (p *Plugin) Run(worktreePath string, service string, command string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
+	}
+	if CoordinatedLifecycle(p.cfg) {
+		return fmt.Errorf("ephemeral Compose run is not coordinated for agent-enabled projects; use a verified running-container exec hook or checkout runtime adapter")
 	}
 	// `grove test` runs a trusted, config-defined command with no hook vars.
 	return p.strategy.Run(worktreePath, service, command, nil)

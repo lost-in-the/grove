@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,8 +16,9 @@ import (
 // externalStrategy implements the docker mode for projects whose services are defined
 // in an external, shared docker-compose setup (e.g., a central shared-infra directory).
 type externalStrategy struct {
-	cfg *config.Config
-	ext *config.ExternalComposeConfig
+	cfg         *config.Config
+	ext         *config.ExternalComposeConfig
+	transaction *lifecycleTransaction
 }
 
 func newExternalStrategy(cfg *config.Config) *externalStrategy {
@@ -80,7 +82,11 @@ func (s *externalStrategy) Up(worktreePath string, detach bool) error {
 	cmd := composeCommand(s.composePath(), s.ext.EnvFileName(), s.envForWorktree(worktreePath), args...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	cmdErr := cmd.Run()
+	run := cmd.Run
+	if s.transaction != nil {
+		run = func() error { return s.transaction.run(context.Background(), cmd) }
+	}
+	cmdErr := run()
 	if cmdErr == nil {
 		return nil
 	}

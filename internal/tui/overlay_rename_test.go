@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"github.com/lost-in-the/grove/internal/config"
 )
 
 func TestRenameOverlay_OpenClose(t *testing.T) {
@@ -226,4 +228,15 @@ func TestRenderRename_AllStates(t *testing.T) {
 			t.Error("expected empty render for nil state")
 		}
 	})
+}
+
+func TestRenameCommandRefusesRuntimeIdentityMigration(t *testing.T) {
+	enabled := true
+	cfg := &config.Config{}
+	cfg.Plugins.Docker.Mode = "external"
+	cfg.Plugins.Docker.External = &config.ExternalComposeConfig{Path: t.TempDir(), Agent: &config.AgentStackConfig{Enabled: &enabled, TemplatePath: "template.yml"}}
+	msg := renameWorktreeCmd(nil, nil, "old", "new", cfg)().(renameCompleteMsg)
+	if msg.err == nil || !strings.Contains(msg.err.Error(), "identity migration") {
+		t.Fatalf("unexpected rename: %+v", msg)
+	}
 }

@@ -925,12 +925,8 @@ func TestPlugin_OnPostCreate_External(t *testing.T) {
 	}
 }
 
-// TestPlugin_OnPreRemove_AgentSlotReleasedOnDownFailure verifies that when
-// `grove rm` triggers OnPreRemove and the agent stack's `docker compose down`
-// fails (here: docker isn't installed in the test sandbox), the agent slot
-// is still released. Otherwise the slot would point to the now-deleted
-// worktree forever and consume capacity.
-func TestPlugin_OnPreRemove_AgentSlotReleasedOnDownFailure(t *testing.T) {
+// Direct pre-remove hooks must refuse uncoordinated teardown and retain ownership.
+func TestPlugin_OnPreRemove_RefusesUncoordinatedTeardown(t *testing.T) {
 	tmpDir := t.TempDir()
 	composeDir := filepath.Join(tmpDir, "compose")
 	if err := os.MkdirAll(filepath.Join(composeDir, "agent-stacks"), 0o755); err != nil {
@@ -982,31 +978,26 @@ func TestPlugin_OnPreRemove_AgentSlotReleasedOnDownFailure(t *testing.T) {
 		WorktreePath: worktreePath,
 	}
 
-	// Down() will fail because there's no docker daemon / template file in the
-	// sandbox; that's exactly the failure mode we want to test.
 	if err := plugin.onPreRemove(ctx); err == nil {
-		t.Log("note: Down unexpectedly succeeded; slot should still be released")
+		t.Fatal("uncoordinated removal hook accepted")
 	}
 
-	// Slot must be released regardless of Down's outcome.
+	// Ownership survives refusal; the command must use RemoveCheckout.
 	slotAfter, err := agent.slots.FindSlot(wtName)
 	if err != nil {
 		t.Fatalf("FindSlot() error = %v", err)
 	}
-	if slotAfter != 0 {
-		t.Errorf("slot %d still allocated after onPreRemove (originally slot %d) — leaked", slotAfter, allocatedSlot)
+	if slotAfter != allocatedSlot {
+		t.Fatal("refused hook released ownership")
+	}
+	ctx.Data = map[string]interface{}{"docker_coordinated_removal": true}
+	if err := plugin.onPreRemove(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestPlugin_OnPreRemove_AgentSlotReleasedWithoutAgentMode covers issue #57:
-// when `grove rm` runs from a shell that didn't set GROVE_AGENT_MODE=1, the
-// plugin selects the plain external strategy at Init time. Before the fix,
-// OnPreRemove early-returned through the external-strategy branch and the
-// agent slot teardown never ran, so a worktree that owned a slot leaked it
-// when removed. The fix added a transient agent-strategy fallback in
-// agentStrategyForTeardown so slot release happens regardless of which
-// strategy was selected at Init.
-func TestPlugin_OnPreRemove_AgentSlotReleasedWithoutAgentMode(t *testing.T) {
+// Shell agent mode never authorizes a standalone removal hook.
+func TestPlugin_OnPreRemove_RetainsSlotWithoutAgentMode(t *testing.T) {
 	tmpDir := t.TempDir()
 	composeDir := filepath.Join(tmpDir, "compose")
 	if err := os.MkdirAll(filepath.Join(composeDir, "agent-stacks"), 0o755); err != nil {
@@ -1064,17 +1055,16 @@ func TestPlugin_OnPreRemove_AgentSlotReleasedWithoutAgentMode(t *testing.T) {
 		WorktreePath: worktreePath,
 	}
 
-	// onPreRemove will try Down on a fresh agent strategy; it'll fail because
-	// there's no daemon / template, but the slot should still be released.
-	_ = plugin.onPreRemove(ctx)
+	if err := plugin.onPreRemove(ctx); err == nil {
+		t.Fatal("standalone hook accepted")
+	}
 
 	slotAfter, err := slots.FindSlot(wtName)
 	if err != nil {
 		t.Fatalf("FindSlot() error = %v", err)
 	}
-	if slotAfter != 0 {
-		t.Errorf("slot %d still allocated after onPreRemove (originally slot %d) — leaked because external strategy didn't run agent teardown",
-			slotAfter, allocatedSlot)
+	if slotAfter != allocatedSlot {
+		t.Fatal("standalone hook released ownership")
 	}
 }
 

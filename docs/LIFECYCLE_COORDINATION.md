@@ -1,7 +1,7 @@
 # Local lifecycle coordination
 
-The checkout-owned CLI `up` and `down` transaction is coordinated on macOS and
-Linux. This is an unreleased capability; use a build containing this change until
+Checkout-owned lifecycle transactions are coordinated on macOS and Linux,
+including the [verified entrypoints](VERIFIED_RUNTIME_OPERATIONS.md). This is an unreleased capability; use a build containing this change until
 a release includes it. It does not change the version 1 read-only `resolve` API.
 
 ## Coordination domain and order
@@ -97,9 +97,9 @@ CLI. Different users/homes, different machines, older Grove binaries, manual
 Compose, templates that ignore slot separation, and external changes can bypass
 coordination. Remote Docker endpoints remain unsupported for checkout ownership.
 Windows coordinated lifecycle fails closed until equivalent child-held locking is
-implemented. Hooks, switch/remove, logs, restart, and automatic cleanup still have
-their prior routing in this increment and must not be used as coordinated
-alternatives to CLI up/down. No shared stacks, unknown containers, or volumes are
+implemented. Supported hooks, switch, managed removal, logs, restart, and auto-up use the
+verified entrypoint contract. Unsupported mutation and reconciliation paths
+explicitly refuse in agent-enabled projects. No shared stacks, unknown containers, or volumes are
 reclaimed by the claim registry. Database and network isolation depend on templates.
 
 ## Verification

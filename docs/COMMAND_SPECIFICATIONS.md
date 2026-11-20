@@ -1451,6 +1451,9 @@ Flags:
 
 ### Checkout-owned isolated lifecycle
 
+The [verified runtime operations](VERIFIED_RUNTIME_OPERATIONS.md) inventory also
+defines logs/restart, switch hooks, auto-up, managed removal, and unsupported paths.
+
 With agent stacks configured, CLI `up` and `down` inspect runtime mounts and
 canonical checkout reservations instead of relying on `GROVE_AGENT_MODE`,
 `AGENT_SLOT`, or `COMPOSE_PROJECT_NAME`.
@@ -1533,11 +1536,18 @@ Flags:
 
 **Behavior:**
 
-Pass through to `docker compose logs` with appropriate project name.
+With agent stacks enabled, inspect canonical checkout ownership and read logs
+using verified running or stopped container IDs. Following requires one selected
+service when multiple services are configured. Unknown ownership fails without
+shared fallback. Other projects retain Compose logs behavior. See
+[verified runtime operations](VERIFIED_RUNTIME_OPERATIONS.md).
 
 ---
 
 ### grove kick
+
+With agent stacks enabled, all selected services must have verified running
+container IDs. Restart holds lifecycle coordination and never uses shared fallback.
 
 **Purpose:** Restart the stack's services. Aliases: `restart`, `k`.
 
