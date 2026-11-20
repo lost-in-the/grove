@@ -26,6 +26,28 @@ Reference for AI agents helping users install, configure, or use Grove. Develope
 ---
 
 
+## Unreleased checkout-runtime preflight
+
+For builds containing the offline `capabilities` endpoint, use
+`grove capabilities --json` before the coordinated runtime workflow. It requires
+no shell exports, project, daemon or configuration. Validate required schema,
+contract values and field types as specified in the
+[capability contract](RUNTIME_CAPABILITIES.md); tolerate unrelated additive fields.
+A missing command or failed/incompatible response stops the workflow without
+help/semver guessing, binary substitution, shared fallback or automatic startup.
+Installed-skill publication remains release-gated; no released floor is asserted.
+
+After preflight, first allocate with `grove up --isolated`; later plain `up` resumes
+verified ownership/intent. Use `grove down`, `grove ps --json`, and
+`grove logs <service> --follow=false`. Resolve the caller with
+`grove resolve --json --service <service>` and execute only running immutable
+container IDs. Capability support does not clear invalid registrations, pending
+recovery or uncertain ownership. Explicit reconciliation may upgrade registry state;
+all cooperating clients sharing that home need v2 support first. Template choices
+control database and other resource sharing. See
+[entrypoint boundaries](VERIFIED_RUNTIME_OPERATIONS.md) and
+[metadata reconciliation](RUNTIME_RECONCILIATION.md).
+
 ## Multiplexer backends
 
 Grove drives tmux by default and [herdr](https://herdr.dev) when

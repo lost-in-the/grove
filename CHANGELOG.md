@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add offline `capabilities --json` schema 1 for compile-target resolver, coordinated lifecycle, registry, verified-entrypoint and reconciliation contracts; unavailable embedded provenance is null. Preflight performs no project/daemon probes or logging/update writes.
+
 - Reconciliation errors identify the canonical Git registration and distinguish failed identity probes from successful root/common-directory mismatches, without pruning or repairing metadata.
 
 - Add read-only `reconcile --json` plans and explicitly selected, coordinated metadata-only recovery with non-owning historical holds and retryable version 2 journals. Ownership uncertainty blocks; proven disjoint Compose groups do not block unrelated metadata actions.

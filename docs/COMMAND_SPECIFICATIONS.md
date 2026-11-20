@@ -38,6 +38,7 @@ This document provides exhaustive specifications for each grove command. Every b
    - [grove graft](#grove-graft)
    - [grove test](#grove-test)
 7. [Utility Commands](#utility-commands)
+   - [grove capabilities](#grove-capabilities)
    - [grove config](#grove-config)
    - [grove init](#grove-init)
    - [grove repair](#grove-repair)
@@ -2230,6 +2231,19 @@ Add a [test] section to .grove/config.toml:
 ---
 
 ## Utility Commands
+
+### grove capabilities
+
+Unreleased offline preflight: `grove capabilities --json` declares compile-target
+runtime contracts and embedded build provenance without Git, Docker, configuration,
+registry, network, subprocess or write access. Always JSON, including `--help`;
+no positional arguments. Invalid input returns structured JSON stderr/exit 4 and
+empty stdout. `--check-update` and logging selectors have no side effects.
+
+Schema version 1 includes `build` and `capabilities.resolve`, `.lifecycle`,
+`.verified_entrypoints`, `.reconcile`. Unknown provenance is null. Supported
+contracts do not establish readiness or authorize startup/migration. See the
+[complete shape, consumer gate and minimum-build policy](RUNTIME_CAPABILITIES.md).
 
 ### grove config
 

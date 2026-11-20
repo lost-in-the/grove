@@ -5,6 +5,11 @@ to native operations and managed worktree paths. It applies when external agent
 stacks are enabled with a template. Projects without agent stacks retain their
 local/shared behavior. The version 1 `resolve` contract remains read-only and unchanged.
 
+The offline [capability declaration](RUNTIME_CAPABILITIES.md) names this included
+and refused surface as `verified_entrypoints.contract_version = 1`. It describes
+implemented behavior, not current project readiness, other-client safety, or
+interactive dashboard validation.
+
 ## Ownership contract and entrypoint inventory
 
 Every applicable entrypoint uses the canonical caller or explicitly selected Git
