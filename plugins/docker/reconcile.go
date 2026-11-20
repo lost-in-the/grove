@@ -306,12 +306,18 @@ func captureReconciliation(ctx context.Context, checkout string) (*reconcileSnap
 		}
 		if exists {
 			ar, e := reconcileGitPath(ctx, p, "--show-toplevel")
-			if e != nil || ar != p {
-				return nil, fmt.Errorf("registered checkout identity differs")
+			if e != nil {
+				return nil, fmt.Errorf("registered checkout %q: git root probe failed: %w", p, e)
+			}
+			if ar != p {
+				return nil, fmt.Errorf("registered checkout %q: git root mismatch (observed %q); inspect registration before retrying", p, ar)
 			}
 			ac, e := reconcileGitPath(ctx, p, "--git-common-dir")
-			if e != nil || ac != common {
-				return nil, fmt.Errorf("registered checkout common repository differs")
+			if e != nil {
+				return nil, fmt.Errorf("registered checkout %q: git common-directory probe failed: %w", p, e)
+			}
+			if ac != common {
+				return nil, fmt.Errorf("registered checkout %q: git common-directory mismatch (expected %q, observed %q); inspect registration before retrying", p, common, ac)
 			}
 		}
 		s.worktrees = append(s.worktrees, reconcileWorktree{p, exists})

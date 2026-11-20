@@ -675,3 +675,51 @@ func TestReconcileCorruptHistoryRefused(t *testing.T) {
 		t.Fatal("corrupt history accepted")
 	}
 }
+
+func TestReconcileRegistrationDiagnostics(t *testing.T) {
+	for _, scenario := range []string{"root-probe-failure", "root-mismatch", "common-mismatch"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newReconciliationFixture(t)
+			root := f.worktree(t, "registered")
+			if scenario == "root-mismatch" {
+				root = filepath.Join(f.repo, "nested-registration")
+				testhelper.RunGit(t, f.repo, "worktree", "add", "-b", "nested-registration", root)
+			}
+			if err := os.Rename(filepath.Join(root, ".git"), filepath.Join(root, "saved-git")); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "common-mismatch" {
+				other := testhelper.SetupRailsFixture(t)
+				if err := os.Rename(filepath.Join(other, ".git"), filepath.Join(root, ".git")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := reconcileGitOutput(context.Background(), f.repo, "worktree", "list", "--porcelain", "-z")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ledger, _ := os.ReadFile(f.ledger)
+			// Failure must occur before Docker discovery, and identify this registration.
+			t.Setenv("FAIL_QUERY", "1")
+			_, err = DiagnoseReconciliation(context.Background(), f.repo)
+			want := map[string]string{"root-probe-failure": "git root probe failed", "root-mismatch": "git root mismatch", "common-mismatch": "git common-directory mismatch"}[scenario]
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", root)) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: %v", scenario, err)
+			}
+			if scenario == "root-mismatch" && !strings.Contains(err.Error(), fmt.Sprintf("%q", f.repo)) {
+				t.Fatal("missing observed root")
+			}
+			after, e := reconcileGitOutput(context.Background(), f.repo, "worktree", "list", "--porcelain", "-z")
+			if e != nil || !bytes.Equal(before, after) {
+				t.Fatal("diagnosis changed registrations")
+			}
+			current, _ := os.ReadFile(f.ledger)
+			if !bytes.Equal(ledger, current) {
+				t.Fatal("diagnosis changed reservation metadata")
+			}
+			if _, e := os.Stat(filepath.Join(os.Getenv("HOME"), ".config", "grove", "lifecycle")); !os.IsNotExist(e) {
+				t.Fatal("diagnosis created coordination state")
+			}
+		})
+	}
+}

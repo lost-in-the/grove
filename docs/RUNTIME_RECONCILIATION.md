@@ -25,6 +25,13 @@ overrides cannot redirect its Git probes. Two consecutive equal observations are
 required, with at most three pairs; failure to obtain a coherent snapshot is an
 error. This is a bounded observation, not a transaction against external writers.
 
+A registered path that exists but fails a Git identity probe stops diagnosis before
+Docker discovery. The local error names its canonical registration and distinguishes
+probe failure from a successful root/common-directory mismatch; mismatches include
+the observed identity. Inspect that registration and filesystem identity before
+retrying. Diagnosis never prunes or repairs it. These path-bearing errors are private
+machine-local diagnostics, not public attachments.
+
 An actionable plan may contain blocked rows. Diagnose exits zero when it can
 produce that plan; automation must examine `actions`, `blocked`, and `pending`.
 Daemon/configuration/corruption/coherence errors and refused application return
