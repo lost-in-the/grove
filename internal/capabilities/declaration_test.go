@@ -64,10 +64,13 @@ func TestCompileTargetContract(t *testing.T) {
 			if c.Resolve.Identity != "container_id" || !c.Resolve.ReadOnly || c.Lifecycle.Coordination != "local_user_home" || c.Lifecycle.RegistryUpgrade != "explicit_reconcile_apply" || c.Lifecycle.ContractVersion != 1 || c.VerifiedEntrypoints.ContractVersion != 1 || !c.Reconcile.DiagnosisReadOnly || c.Reconcile.Apply != "selected_metadata_only" {
 				t.Fatal("contract changed")
 			}
-			for _, versions := range [][]int{c.Resolve.SchemaVersions, c.Reconcile.SchemaVersions} {
+			for _, versions := range [][]int{c.Resolve.SchemaVersions} {
 				if len(versions) != 1 || versions[0] != 1 {
 					t.Fatal(versions)
 				}
+			}
+			if len(c.Reconcile.SchemaVersions) != 1 || c.Reconcile.SchemaVersions[0] != 2 {
+				t.Fatal("reconciliation model2 only")
 			}
 			for _, versions := range [][]int{c.Lifecycle.RegistryReadVersions, c.Lifecycle.RegistryWriteVersions} {
 				if len(versions) != 2 || versions[0] != 1 || versions[1] != 2 {

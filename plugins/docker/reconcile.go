@@ -33,6 +33,7 @@ type reconcileScope struct {
 	Ledger string `json:"ledger_path"`
 }
 type reconcileEvidence struct {
+	ModelVersion   int                    `json:"model_version"`
 	InventoryScope string                 `json:"inventory_scope"`
 	Classification []reconcileObservation `json:"classification"`
 	MetadataHash   string                 `json:"metadata_hash"`
@@ -101,6 +102,7 @@ type reconciliationPending struct {
 	Final          *lifecycleRegistry `json:"final"`
 }
 type reconcileSnapshot struct {
+	topologies       map[string]reconcileTopology
 	observations     []reconcileObservation
 	cfg              *config.Config
 	tx               *lifecycleTransaction
@@ -325,7 +327,7 @@ func captureReconciliation(ctx context.Context, checkout string) (*reconcileSnap
 	sort.Slice(s.worktrees, func(i, j int) bool { return s.worktrees[i].Path < s.worktrees[j].Path })
 	// Inspect the full Compose inventory; malformed/unknown observations anywhere
 	// cannot serve as negative evidence for retiring metadata.
-	s.containers, err = inspectRuntimeContainers(ctx, "label=com.docker.compose.project")
+	s.containers, s.topologies, err = inspectReconcileContainers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -382,6 +384,7 @@ func captureReconciliation(ctx context.Context, checkout string) (*reconcileSnap
 		}
 	}
 	s.safety = reconcileHash(struct {
+		Model          string
 		Classification []reconcileObservation
 		Scope          reconcileScope
 		Config         *config.Config
@@ -390,7 +393,7 @@ func captureReconciliation(ctx context.Context, checkout string) (*reconcileSnap
 		Worktrees      []reconcileWorktree
 		Exists         map[string]bool
 		Containers     []runtimeContainer
-	}{retainedObservations, s.scope, cfg, configs, string(out), s.worktrees, existence, s.containers})
+	}{"reconciliation-evidence-model-2", retainedObservations, s.scope, cfg, configs, string(out), s.worktrees, existence, s.containers})
 	return s, nil
 }
 

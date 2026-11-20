@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add reconciliation plan/result schema 2 with typed mount topology, HostConfig tmpfs evidence, verified Git-metadata affiliation and capacity-preserving auxiliary-mount holds. Complete disjoint image-only projects no longer need a Git bind; unresolved evidence cannot release capacity. Resolver v1 and registry v2 hold semantics remain unchanged.
+
 - Add offline `capabilities --json` schema 1 for compile-target resolver, coordinated lifecycle, registry, verified-entrypoint and reconciliation contracts; unavailable embedded provenance is null. Preflight performs no project/daemon probes or logging/update writes.
 
 - Reconciliation errors identify the canonical Git registration and distinguish failed identity probes from successful root/common-directory mismatches, without pruning or repairing metadata.

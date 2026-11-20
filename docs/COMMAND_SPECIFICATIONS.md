@@ -1566,7 +1566,8 @@ Arguments:
 
 Unreleased metadata-only reconciliation for coordinated external agent stacks.
 `grove reconcile --json` produces a read-only versioned plan from the caller's
-canonical project. `grove reconcile --json --apply <private-plan> --select <ids>`
+canonical project, with plan/result schema 2 and evidence model 2. Old plans must
+be regenerated; pending recovery requires its original compatible artifact. `grove reconcile --json --apply <private-plan> --select <ids>`
 revalidates and applies selected metadata actions under lifecycle coordination.
 `--select proven` only retires provably orphaned zero-slot intents; reservations
 and historical holds require individual action IDs. Errors use structured JSON

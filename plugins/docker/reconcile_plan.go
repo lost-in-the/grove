@@ -263,6 +263,9 @@ func (s *reconcileSnapshot) slotHold(r SlotInfo) (*reconciliationHold, error) {
 	var owner string
 	for owner = range owners {
 	}
+	if err := s.validateHoldTopology(containers, owner); err != nil {
+		return nil, err
+	}
 	if err := validateCheckoutProject(containers, owner, strategy); err != nil {
 		return nil, err
 	}
@@ -283,17 +286,17 @@ func (s *reconcileSnapshot) slotHold(r SlotInfo) (*reconciliationHold, error) {
 	return h, nil
 }
 func planReconciliation(s *reconcileSnapshot) (ReconcilePlan, error) {
-	p := ReconcilePlan{SchemaVersion: 1, Scope: s.scope, Actions: []ReconcileAction{}, Blocked: []reconcileBlock{}}
+	p := ReconcilePlan{SchemaVersion: 2, Scope: s.scope, Actions: []ReconcileAction{}, Blocked: []reconcileBlock{}}
 	var classified []reconcileObservation
 	for _, g := range s.observations {
 		if g.Classification != "disjoint" {
 			classified = append(classified, g)
 		}
 	}
-	p.Evidence = reconcileEvidence{"complete Docker com.docker.compose.project label-filtered inventory inspected; proven disjoint groups omitted", classified, reconcileHash(s.images), s.safety, s.worktrees, s.records, s.intents, s.tx.registry.Claims, s.tx.registry.Holds, s.containers}
+	p.Evidence = reconcileEvidence{2, "complete Docker com.docker.compose.project label-filtered inventory inspected; proven disjoint groups omitted", classified, reconcileHash(s.images), s.safety, s.worktrees, s.records, s.intents, s.tx.registry.Claims, s.tx.registry.Holds, s.containers}
 	if pending := s.tx.registry.Pending; pending != nil {
 		p.Pending = &reconcileRecovery{pending.ID, pending.PlanID, pending.Selection}
-		p.Blocked = append(p.Blocked, reconcileBlock{Reason: "pending transaction protects lifecycle; retry its exact saved plan/selection, subject to safety revalidation"})
+		p.Blocked = append(p.Blocked, reconcileBlock{Reason: "pending transaction protects lifecycle; original saved plan/selection and compatible creator artifact are required; creator model cannot be inferred from journal digests"})
 		p.ID = reconcileHash(p)
 		return p, nil
 	}
@@ -323,17 +326,13 @@ func planReconciliation(s *reconcileSnapshot) (ReconcilePlan, error) {
 		}
 	}
 	for _, r := range records {
-		if reason := s.blockingEvidence(r, nil); reason != "" {
-			block(r, reason)
-			continue
-		}
 		h, err := s.slotHold(r)
 		if err != nil {
 			block(r, err.Error())
 			continue
 		}
 		if h != nil {
-			if reason := s.blockingEvidence(r, h); reason != "" {
+			if reason := s.blockingEvidence(r, h, "hold_conflict"); reason != "" {
 				block(r, reason)
 				continue
 			}
@@ -363,6 +362,10 @@ func planReconciliation(s *reconcileSnapshot) (ReconcilePlan, error) {
 			add(ReconcileAction{Kind: "hold_conflict", Reason: "Set aside this inconsistent record while preserving its occupied capacity and both namespaces; grants no runtime ownership", Record: &rr, Hold: h})
 			continue
 		}
+		if reason := s.blockingEvidence(r, nil, "release_empty_reservation"); reason != "" {
+			block(r, reason)
+			continue
+		}
 		if r.CheckoutPath == "" {
 			block(r, "no witnessed occupant or canonical identity; unseen failed legacy reservations cannot be guessed")
 			continue
@@ -375,7 +378,7 @@ func planReconciliation(s *reconcileSnapshot) (ReconcilePlan, error) {
 		add(ReconcileAction{Kind: "release_empty_reservation", Reason: "Explicitly release empty canonical retry reservation, preserving stopped intent; Docker emptiness alone does not make this proven stale", Record: &rr})
 	}
 	for _, r := range s.intents {
-		if reason := s.blockingEvidence(r, nil); reason != "" {
+		if reason := s.blockingEvidence(r, nil, "retire_intent"); reason != "" {
 			block(r, reason)
 			continue
 		}
@@ -408,7 +411,7 @@ func planReconciliation(s *reconcileSnapshot) (ReconcilePlan, error) {
 		if h.Ledger != s.scope.Ledger {
 			continue
 		}
-		if reason := s.blockingEvidence(h.Original, &h); reason != "" {
+		if reason := s.blockingEvidence(h.Original, &h, "retire_hold"); reason != "" {
 			block(h.Original, reason)
 			continue
 		}

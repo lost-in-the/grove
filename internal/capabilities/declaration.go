@@ -116,7 +116,7 @@ func declare(label, goos, goarch string, info *debug.BuildInfo) Declaration {
 			Resolve:             Resolve{SchemaVersions: []int{1}, ReadOnly: true, Identity: "container_id", PlatformSupported: supported},
 			Lifecycle:           Lifecycle{ContractVersion: 1, Coordination: "local_user_home", RegistryReadVersions: []int{1, 2}, RegistryWriteVersions: []int{1, 2}, RegistryUpgrade: "explicit_reconcile_apply", PlatformSupported: supported},
 			VerifiedEntrypoints: Entrypoints{ContractVersion: 1, PlatformSupported: supported},
-			Reconcile:           Reconcile{SchemaVersions: []int{1}, DiagnosisReadOnly: true, Apply: "selected_metadata_only", PlatformSupported: supported},
+			Reconcile:           Reconcile{SchemaVersions: []int{2}, DiagnosisReadOnly: true, Apply: "selected_metadata_only", PlatformSupported: supported},
 		},
 	}
 }

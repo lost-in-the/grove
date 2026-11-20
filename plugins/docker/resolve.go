@@ -52,6 +52,10 @@ func ResolveRuntime(ctx context.Context, checkout, service, target string) (Runt
 }
 
 func inspectRuntimeContainers(ctx context.Context, filter string) ([]runtimeContainer, error) {
+	return inspectRuntimeContainersWith(ctx, filter, nil)
+}
+
+func inspectRuntimeContainersWith(ctx context.Context, filter string, decode func([]byte, []string) ([]runtimeContainer, error)) ([]runtimeContainer, error) {
 	// A remote daemon may report identical path strings for a different host.
 	// Refuse that unverified identity rather than returning a false match.
 	endpoint := os.Getenv("DOCKER_HOST")
@@ -83,7 +87,12 @@ func inspectRuntimeContainers(ctx context.Context, filter string) ([]runtimeCont
 			return nil, fmt.Errorf("inspect Docker containers: %w", err)
 		}
 		var batch []runtimeContainer
-		if err := json.Unmarshal(out, &batch); err != nil {
+		if decode != nil {
+			batch, err = decode(out, ids[start:end])
+		} else {
+			err = json.Unmarshal(out, &batch)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("decode Docker containers: %w", err)
 		}
 		if len(batch) != end-start {

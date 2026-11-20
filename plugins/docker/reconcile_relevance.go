@@ -13,15 +13,18 @@ import (
 )
 
 type reconcileObservation struct {
-	Project        string   `json:"compose_project"`
-	Classification string   `json:"classification"`
-	Reasons        []string `json:"reasons"`
-	Problems       []string `json:"ownership_problems"`
-	Binds          []string `json:"canonical_binds"`
-	Directories    []string `json:"canonical_stack_directories"`
-	GitRoots       []string `json:"verified_git_roots"`
-	IDs            []string `json:"container_ids"`
-	Slot           int      `json:"slot,omitempty"`
+	Project        string                   `json:"compose_project"`
+	Classification string                   `json:"classification"`
+	Reasons        []string                 `json:"reasons"`
+	Problems       []string                 `json:"ownership_problems"`
+	Binds          []string                 `json:"canonical_binds"`
+	Directories    []string                 `json:"canonical_stack_directories"`
+	GitRoots       []string                 `json:"verified_git_roots"`
+	IDs            []string                 `json:"container_ids"`
+	Slot           int                      `json:"slot,omitempty"`
+	Issues         []reconcileIssue         `json:"issues"`
+	MountEvidence  []reconcileMountEvidence `json:"mount_evidence"`
+	TopologyHashes map[string]string        `json:"topology_hashes"`
 }
 
 // Location/config overrides must not turn a bind to a linked checkout into a
@@ -58,7 +61,7 @@ func relatedReconcilePaths(a, b string) bool {
 	return inside(a, b) || inside(b, a)
 }
 func (s *reconcileSnapshot) protectedPaths() []string {
-	paths := []string{s.scope.Pool}
+	paths := []string{s.scope.Pool, s.scope.Common}
 	for _, w := range s.worktrees {
 		paths = append(paths, w.Path)
 	}
@@ -158,8 +161,7 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 	if err != nil {
 		return nil, nil, err
 	}
-	protected := s.protectedPaths()
-	names := s.protectedNamespaces()
+	protected, names := s.protectedPaths(), s.protectedNamespaces()
 	groups := map[string][]runtimeContainer{}
 	for _, c := range inventory {
 		project := c.Config.Labels["com.docker.compose.project"]
@@ -175,15 +177,9 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 	sort.Strings(projects)
 	var observations []reconcileObservation
 	var retained []runtimeContainer
-	// Probe each source once in this observation; subsequent complete snapshots
-	// repeat Git identity checks, including formerly disjoint groups.
-	type witness struct {
-		root, common string
-		err          error
-	}
-	witnesses := map[string]witness{}
+	cache := map[string]reconcileSource{}
 	for _, project := range projects {
-		g := reconcileObservation{Project: project, Classification: "uncertain", Reasons: []string{}, Problems: []string{}, Binds: []string{}, Directories: []string{}, GitRoots: []string{}, IDs: []string{}}
+		g := reconcileObservation{Project: project, Classification: "uncertain", Reasons: []string{}, Problems: []string{}, Binds: []string{}, Directories: []string{}, GitRoots: []string{}, IDs: []string{}, Issues: []reconcileIssue{}, MountEvidence: []reconcileMountEvidence{}, TopologyHashes: map[string]string{}}
 		positive := names[project]
 		if positive {
 			g.Reasons = append(g.Reasons, "protected namespace")
@@ -193,91 +189,108 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 			positive = true
 			g.Reasons = append(g.Reasons, "slot-shaped namespace may share capacity")
 		}
-		completePaths := true
-		differentWitness := false
+		completePaths, differentWitness, newRoute := true, false, true
 		for _, c := range groups[project] {
 			g.IDs = append(g.IDs, c.ID)
+			add := func(code, detail string) {
+				g.Issues = append(g.Issues, reconcileIssue{code, c.ID, detail})
+				g.Problems = append(g.Problems, detail)
+			}
 			for _, label := range []string{"com.docker.compose.service", "com.docker.compose.project.working_dir"} {
 				if c.Config.Labels[label] == "" {
-					g.Problems = append(g.Problems, fmt.Sprintf("container %s lacks %s", c.ID, label))
+					newRoute = false
+					add("label_missing", fmt.Sprintf("container %s lacks %s", c.ID, label))
 				}
 			}
 			known := c.State.Running && c.State.Status == "running" || !c.State.Running && (c.State.Status == "exited" || c.State.Status == "created")
 			if c.State.Paused || c.State.Restarting || c.State.Dead || !known {
-				g.Problems = append(g.Problems, fmt.Sprintf("container %s state %q is not stable", c.ID, c.State.Status))
+				newRoute = false
+				add("state_unknown", fmt.Sprintf("container %s state %q is not stable", c.ID, c.State.Status))
 			}
 			if dir := c.Config.Labels["com.docker.compose.project.working_dir"]; dir != "" {
 				canonical, e := filepath.EvalSymlinks(dir)
-				if e != nil || !filepath.IsAbs(dir) {
+				st, statErr := os.Stat(canonical)
+				if e != nil || statErr != nil || !st.IsDir() || !filepath.IsAbs(dir) {
 					completePaths = false
-					g.Problems = append(g.Problems, "stack directory cannot be canonicalized")
+					newRoute = false
+					add("directory_unknown", "stack directory cannot be canonicalized")
 				} else {
 					g.Directories = append(g.Directories, canonical)
 					if allowed[canonical] {
 						positive = true
 						g.Reasons = append(g.Reasons, "permitted stack directory")
 					}
+					for _, p := range protected {
+						if relatedReconcilePaths(canonical, p) {
+							positive = true
+							g.Reasons = append(g.Reasons, "stack directory overlaps protected path")
+							break
+						}
+					}
 				}
 			}
-			for _, m := range c.Mounts {
-				if m.Type != "bind" {
-					if m.Type != "volume" && m.Type != "tmpfs" {
-						completePaths = false
-						g.Problems = append(g.Problems, "unknown mount source type")
+			topology, ok := s.topologies[c.ID]
+			if !ok {
+				return nil, nil, fmt.Errorf("missing inspected mount topology")
+			}
+			g.TopologyHashes[c.ID] = reconcileHash(topology)
+			target, targetKnown := s.configuredTarget(c.Config.Labels["com.docker.compose.service"])
+			for _, m := range topology.Mounts {
+				fact := reconcileMountEvidence{ContainerID: c.ID, Service: c.Config.Labels["com.docker.compose.service"], Type: m.Type, Source: m.Source, Destination: m.Destination, Channel: m.Channel, Options: m.Options, Relation: "unknown", Role: "data", SourceState: "not_applicable"}
+				if targetKnown {
+					fact.Target = &target
+					fact.Relation = mountRelation(m.Destination, target)
+				}
+				if m.Type == "bind" {
+					source, seen := cache[m.Source]
+					if !seen {
+						source = s.observeSource(ctx, m.Source)
+						cache[m.Source] = source
 					}
-					continue
-				}
-				if !filepath.IsAbs(m.Source) || !filepath.IsAbs(m.Destination) {
-					completePaths = false
-					g.Problems = append(g.Problems, "malformed bind path")
-					continue
-				}
-				source, e := canonicalFuturePath(m.Source)
-				if e != nil {
-					completePaths = false
-					g.Problems = append(g.Problems, "bind path cannot be canonicalized")
-					continue
-				}
-				g.Binds = append(g.Binds, source)
-				for _, p := range protected {
-					if relatedReconcilePaths(source, p) {
-						positive = true
-						g.Reasons = append(g.Reasons, "bind overlaps protected/registered path")
-						break
+					fact.SourceState = source.State
+					fact.CanonicalSource = source.Path
+					fact.GitRoot = source.Root
+					fact.GitCommon = source.Common
+					fact.Role = source.Role
+					if source.Path != "" {
+						g.Binds = append(g.Binds, source.Path)
+						for _, p := range protected {
+							if relatedReconcilePaths(source.Path, p) {
+								positive = true
+								g.Reasons = append(g.Reasons, "bind overlaps protected/registered path")
+								break
+							}
+						}
 					}
-				}
-				resolved, e := filepath.EvalSymlinks(m.Source)
-				if e != nil || resolved != source {
-					completePaths = false
-					g.Problems = append(g.Problems, "bind source is missing or unresolved")
-					continue
-				}
-				w, seen := witnesses[source]
-				if !seen {
-					w.root, w.common, w.err = reconcileGitWitness(ctx, source)
-					witnesses[source] = w
-				}
-				if w.err != nil {
-					completePaths = false
-					g.Problems = append(g.Problems, "bind Git identity cannot be established")
-					continue
-				}
-				if w.root != "" {
-					g.GitRoots = append(g.GitRoots, w.root)
-					if w.common == s.scope.Common {
+					if source.Common == s.scope.Common {
 						positive = true
 						g.Reasons = append(g.Reasons, "bind belongs to protected common Git repository")
-					} else {
-						differentWitness = true
+					}
+					if source.Root != "" {
+						g.GitRoots = append(g.GitRoots, source.Root)
+						if source.Common != s.scope.Common {
+							differentWitness = true
+						}
+					}
+					if source.State != "known" {
+						completePaths = false
+						newRoute = false
+						if source.State == "absent" && targetKnown && s.explicitTarget(fact.Service) && fact.Relation == "outside" {
+							fact.Role = "auxiliary_unresolved"
+							add("auxiliary_unresolved", "outside-target bind source is missing or unresolved")
+						} else {
+							add("source_unknown", source.Problem)
+						}
 					}
 				}
+				g.MountEvidence = append(g.MountEvidence, fact)
 			}
 		}
 		if positive {
 			g.Classification = "relevant"
-		} else if completePaths && differentWitness {
+		} else if completePaths && (differentWitness || newRoute) {
 			g.Classification = "disjoint"
-			g.Reasons = append(g.Reasons, "non-slot namespace, disjoint canonical binds, distinct registered common Git identity, no stack affinity")
+			g.Reasons = append(g.Reasons, "non-slot namespace, complete disjoint mount topology, no protected Git/path/stack affinity")
 		} else {
 			g.Reasons = append(g.Reasons, "insufficient independent exclusion evidence")
 		}
@@ -292,7 +305,7 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 
 // Complete inventory classification is repeated for every action and batch.
 // Incomplete relevant observations are usable as occupancy but not ownership.
-func (s *reconcileSnapshot) blockingEvidence(r SlotInfo, h *reconciliationHold) string {
+func (s *reconcileSnapshot) blockingEvidence(r SlotInfo, h *reconciliationHold, kind string) string {
 	roots := []string{}
 	if r.CheckoutPath != "" {
 		roots = append(roots, r.CheckoutPath)
@@ -322,7 +335,14 @@ func (s *reconcileSnapshot) blockingEvidence(r SlotInfo, h *reconciliationHold) 
 			detail := append(append([]string(nil), g.Reasons...), g.Problems...)
 			return fmt.Sprintf("project %s has uncertain relevance: %s; verify canonical sources and Git registration before retrying", g.Project, strings.Join(detail, "; "))
 		}
-		if len(g.Problems) == 0 {
+		issues := []reconcileIssue{}
+		for _, issue := range g.Issues {
+			if kind == "hold_conflict" && issue.Code == "auxiliary_unresolved" {
+				continue
+			}
+			issues = append(issues, issue)
+		}
+		if len(issues) == 0 {
 			continue
 		}
 		affected := names[g.Project] || g.Slot > 0
@@ -346,11 +366,12 @@ func (s *reconcileSnapshot) blockingEvidence(r SlotInfo, h *reconciliationHold) 
 			}
 			witness = witness || disjoint
 		}
-		for _, problem := range g.Problems {
-			if strings.Contains(problem, "path") || strings.Contains(problem, "source") || strings.Contains(problem, "Git identity") || strings.Contains(problem, "canonicalized") {
+		for _, issue := range issues {
+			if issue.Code == "source_unknown" || issue.Code == "auxiliary_unresolved" || issue.Code == "directory_unknown" {
 				affected = true
 			}
 		}
+
 		if affected || !witness {
 			return fmt.Sprintf("project %s can affect selected checkout/slot/namespace: %s", g.Project, strings.Join(g.Problems, "; "))
 		}

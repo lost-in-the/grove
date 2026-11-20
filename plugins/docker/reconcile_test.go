@@ -57,6 +57,7 @@ mode = "external"
 [plugins.docker.external]
 path = %q
 env_var = "APP_DIR"
+mount_dest = "/app"
 services = ["app"]
 [plugins.docker.external.agent]
 enabled = true
@@ -119,7 +120,20 @@ func (f reconciliationFixture) containers(t *testing.T, cs ...runtimeContainer) 
 	if cs == nil {
 		cs = []runtimeContainer{}
 	}
-	b, e := json.Marshal(cs)
+	// Model actual inspect structures, including mount channels absent from Mounts.
+	objects := make([]map[string]any, 0, len(cs))
+	for _, c := range cs {
+		data, _ := json.Marshal(c)
+		var object map[string]any
+		_ = json.Unmarshal(data, &object)
+		if c.Mounts == nil {
+			object["Mounts"] = []any{}
+		}
+		object["Config"].(map[string]any)["Volumes"] = nil
+		object["HostConfig"] = map[string]any{"Tmpfs": nil, "Binds": nil, "Mounts": nil, "VolumesFrom": nil, "MaskedPaths": nil, "ReadonlyPaths": nil, "Devices": nil}
+		objects = append(objects, object)
+	}
+	b, e := json.Marshal(objects)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -630,7 +644,11 @@ func TestReconcileIncoherentInventoryRefusesDiagnosis(t *testing.T) {
 	f.containers(t, c)
 	c.State.Running = false
 	c.State.Status = "exited"
-	b, _ := json.Marshal([]runtimeContainer{c})
+	b, _ := os.ReadFile(f.inventory)
+	var alternate []map[string]any
+	_ = json.Unmarshal(b, &alternate)
+	alternate[0]["State"] = c.State
+	b, _ = json.Marshal(alternate)
 	testhelper.WriteFile(t, f.inventory+".alternate", string(b))
 	script := `#!/bin/sh
 case "$1" in

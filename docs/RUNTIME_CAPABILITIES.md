@@ -46,7 +46,7 @@ An example with unavailable VCS metadata:
       "platform_supported": true
     },
     "reconcile": {
-      "schema_versions": [1],
+      "schema_versions": [2],
       "diagnosis_read_only": true,
       "apply": "selected_metadata_only",
       "platform_supported": true
@@ -93,7 +93,7 @@ For the complete coordinated workflow, require:
 | `lifecycle.platform_supported` | Boolean true |
 | `verified_entrypoints.contract_version` | Integer 1 |
 | `verified_entrypoints.platform_supported` | Boolean true |
-| `reconcile.schema_versions` | Integer array containing 1 |
+| `reconcile.schema_versions` | Integer array containing 2 |
 | `reconcile.diagnosis_read_only`, `reconcile.platform_supported` | Boolean true |
 | `reconcile.apply` | String `selected_metadata_only` |
 
@@ -128,7 +128,7 @@ adapter or proof that an arbitrary downstream client enforces the contract.
   applicable mutation. Unsupported ephemeral/named execution, rename and unknown
   orphan cleanup refuse. Arbitrary shell hooks/manual commands are outside this
   contract; the declaration is not an interactive dashboard acceptance claim.
-- Reconciliation schema 1: [read-only plans and selected metadata-only apply](RUNTIME_RECONCILIATION.md),
+- Reconciliation schema 2 / evidence model 2: [read-only plans and selected metadata-only apply](RUNTIME_RECONCILIATION.md),
   non-owning holds, revalidated batch selection and protected pending recovery.
   No container/volume deletion, relabeling, registration pruning or shared-env
   changes. Invalid Git registrations and uncertain inventory still block.
@@ -137,7 +137,10 @@ adapter or proof that an arbitrary downstream client enforces the contract.
 
 No released-version minimum is claimed for this unreleased capability. The local
 preflight baseline is the first independently accepted exact P3 artifact, recorded
-with its checksum at acceptance. The previously accepted P2 build has no endpoint.
+with its checksum at acceptance. The previously accepted P2 build has no endpoint. The earlier capability-enabled
+local baseline advertised reconciliation1; it does not satisfy this candidate
+model2 workflow. Existing consumers requiring1 intentionally refuse this build
+until schema2 is coordinated and independently accepted.
 A version label or arbitrary newer commit is not proof of these contracts. A
 released floor can be documented only after a release actually contains them.
 Checksum allowlisting is a separate downstream deployment policy.

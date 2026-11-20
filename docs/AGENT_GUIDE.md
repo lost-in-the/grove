@@ -33,6 +33,8 @@ For builds containing the offline `capabilities` endpoint, use
 no shell exports, project, daemon or configuration. Validate required schema,
 contract values and field types as specified in the
 [capability contract](RUNTIME_CAPABILITIES.md); tolerate unrelated additive fields.
+This unreleased topology-aware reconciliation requires schema2; clients requiring
+the earlier schema1 must stop until explicitly updated and validated.
 A missing command or failed/incompatible response stops the workflow without
 help/semver guessing, binary substitution, shared fallback or automatic startup.
 Installed-skill publication remains release-gated; no released floor is asserted.

@@ -41,8 +41,8 @@ func ApplyReconciliation(ctx context.Context, checkout string, plan ReconcilePla
 // checkpoint is an internal test seam at each durable boundary; never environment-controlled.
 func applyReconciliation(ctx context.Context, checkout string, plan ReconcilePlan, selection []string, checkpoint func(string) error) (ReconcileResult, error) {
 	fail := func(err error) (ReconcileResult, error) { return ReconcileResult{}, err }
-	if plan.SchemaVersion != 1 {
-		return fail(fmt.Errorf("unsupported reconciliation plan schema"))
+	if plan.SchemaVersion != 2 || plan.Evidence.ModelVersion != 2 {
+		return fail(fmt.Errorf("unsupported reconciliation plan/model; regenerate old plans, or use the original compatible artifact for pending recovery"))
 	}
 	expected := plan
 	expected.ID = ""
@@ -129,7 +129,7 @@ func applyReconciliation(ctx context.Context, checkout string, plan ReconcilePla
 	} else {
 		for _, receipt := range s.tx.registry.History {
 			if receipt.ID == id && receipt.InputHash == inputHash && reflect.DeepEqual(receipt.Selection, selection) {
-				return ReconcileResult{1, "already_applied", id}, nil
+				return ReconcileResult{2, "already_applied", id}, nil
 			}
 		}
 		current, err := planReconciliation(s)
@@ -144,7 +144,7 @@ func applyReconciliation(ctx context.Context, checkout string, plan ReconcilePla
 			return fail(err)
 		}
 		if len(actions) == 0 {
-			return ReconcileResult{1, "nothing_selected", id}, nil
+			return ReconcileResult{2, "nothing_selected", id}, nil
 		}
 		pending, err = prepareReconciliation(s, current, actions, selection, id, inputHash)
 		if err != nil {
@@ -229,7 +229,7 @@ func applyReconciliation(ctx context.Context, checkout string, plan ReconcilePla
 			return fail(err)
 		}
 	}
-	return ReconcileResult{1, "applied", id}, nil
+	return ReconcileResult{2, "applied", id}, nil
 }
 
 func prepareReconciliation(s *reconcileSnapshot, plan ReconcilePlan, actions []ReconcileAction, selection []string, id, inputHash string) (*reconciliationPending, error) {
@@ -253,7 +253,7 @@ func prepareReconciliation(s *reconcileSnapshot, plan ReconcilePlan, actions []R
 		} else if a.Hold != nil {
 			r = a.Hold.Original
 		}
-		if reason := s.blockingEvidence(r, a.Hold); reason != "" {
+		if reason := s.blockingEvidence(r, a.Hold, a.Kind); reason != "" {
 			return nil, fmt.Errorf("selected batch has uncertain evidence: %s", reason)
 		}
 		if a.Record != nil {

@@ -68,7 +68,7 @@ func acceptRuntimePreflight(data []byte) error {
 			}
 		}
 	}
-	for path, required := range map[string]int{"capabilities.resolve.schema_versions": 1, "capabilities.reconcile.schema_versions": 1, "capabilities.lifecycle.registry_read_versions": 2, "capabilities.lifecycle.registry_write_versions": 2} {
+	for path, required := range map[string]int{"capabilities.resolve.schema_versions": 1, "capabilities.reconcile.schema_versions": 2, "capabilities.lifecycle.registry_read_versions": 2, "capabilities.lifecycle.registry_write_versions": 2} {
 		got, _ := get(path)
 		versions, ok := got.([]any)
 		if !ok {

@@ -16,8 +16,8 @@ grove reconcile --json > "$plan"
 grove reconcile --json --apply "$plan" --select '<action-id>,<action-id>'
 ```
 
-Diagnosis always emits JSON with `schema_version: 1`, `plan_id`, `scope`,
-`evidence`, `actions`, `blocked`, and optional `pending`. It does not create locks,
+Diagnosis always emits JSON with `schema_version: 2`, `plan_id`, `scope`,
+`evidence` (including `model_version: 2`), `actions`, `blocked`, and optional `pending`. It does not create locks,
 update notices, logs, exclusions, state, or configuration. It reads canonical Git
 registrations, configuration/templates, local reservations and stopped intents,
 shared claims/holds, and Docker inspection evidence. Inherited Git location/config
@@ -35,7 +35,7 @@ machine-local diagnostics, not public attachments.
 An actionable plan may contain blocked rows. Diagnose exits zero when it can
 produce that plan; automation must examine `actions`, `blocked`, and `pending`.
 Daemon/configuration/corruption/coherence errors and refused application return
-nonzero with structured JSON stderr. Apply returns `schema_version: 1`,
+nonzero with structured JSON stderr. Apply returns `schema_version: 2`,
 `state` (`applied`, `already_applied`, or `nothing_selected`), and `transaction_id`.
 It never invokes Compose, hooks, container/volume deletion, or shared-env writes.
 
@@ -72,32 +72,89 @@ paths), or a bind whose canonical Git common directory is the protected reposito
 Missing service/working-directory labels do not erase positive occupancy evidence;
 they can prevent ownership proof and block an affected action.
 
-A group is disjoint only when all of these hold: its namespace is neither protected
-nor slot-shaped; every bind source and target is well formed, each source exists
-and resolves canonically outside protected paths; no supplied working-directory
-label has permitted stack affinity or an unresolved path; and at least one bind
-positively identifies an existing registered checkout with a different canonical
-Git common directory. Repository names, remotes, literal `.git` paths, and different
-project names alone are never exclusion witnesses. Linked worktrees and symlink
-aliases of the protected repository remain relevant. Failed Git probes, unresolved
-sources, unknown mount types or absent independent witnesses leave uncertainty.
+A new topology exclusion route does not require a foreign Git checkout. It requires
+all members to have stable inspected states, service labels, existing canonical
+working directories outside protected stack/pool/path affinity, a nonprotected and
+non-slot namespace, and complete mount topology. Either there are no bind mounts,
+or every bind source exists, canonicalizes outside protected roots/administration
+paths, and has no protected common-Git affiliation. Ordinary non-Git files and
+directories qualify; a failed Git probe is different from a successful
+not-a-repository result. Linked-worktree and symlink aliases remain relevant.
+The existing different-registered-Git-witness route retains its previous bounds
+for incomplete-label projects. Positive relevance wins over either route.
 
-Incomplete relevant evidence can be excluded from an individual action only with
-verified canonical checkout separation, known paths, and no slot, namespace or
-stack affinity to that action. The entire selected batch is revalidated before any
-write, including shared capacity and namespace conflicts. Uncertain groups block.
-Only groups proven disjoint are omitted from safety hashes. The full queried
-inventory is inspected and classified again on apply and pending retry: new members,
-changed binds, namespaces or Git identity can invalidate a formerly safe plan.
-Genuinely disjoint churn does not. This proof concerns Grove metadata ownership;
-it promises no isolation for arbitrary ports, volumes, databases or networks.
+Topology is not inferred from Docker `Mounts` alone. Strict reconciliation inspection
+requires explicit container identities/state, a present `Mounts` array, `HostConfig`
+with mandatory `Binds`/`VolumesFrom` fields, and image-volume declarations. It corroborates
+configured binds/volumes against observed destinations and incorporates
+`HostConfig.Tmpfs` and configured tmpfs mounts, including options. Docker may omit
+unused `HostConfig.Mounts` and `HostConfig.Tmpfs`; missing required structures, malformed values,
+contradictory channels and incomplete IDs refuse. Inspected masked/readonly paths
+and device destinations also remain explicit; checkout targets overlapping
+Docker-managed system paths are unsupported. This describes inspected configured
+mount channels, not arbitrary mounts introduced later inside a container or by
+noncooperating runtime extensions.
 
-A missing source requires independent evidence of what filesystem the daemon used
-and whether that source still exists. An unresolved canonical path requires a valid,
-inspectable path/symlink chain. A Git identity failure requires an accessible,
-consistent registration/common-directory identity. None authorizes automatic
-cleanup. Fixing ambient historical containers/configuration is a separate task;
-uncertainty can block adoption even when the selected project is otherwise valid.
+A bind resolving exactly to the independently verified common Git administration
+directory supplies repository affiliation, not executable checkout identity. It is
+not probed as a worktree. A `.git` basename alone supplies no proof. Corrupt,
+unresolved or contradictory metadata remains blocked where it can affect safety.
+
+Model 2 records typed mount evidence: container/service, configured target or null,
+raw and canonical sources, resolution state, destination relationship, role,
+channel/options and Git affiliation. Equal/ancestor/descendant targets are not
+auxiliary. Known descendant data/volume/tmpfs overlays remain explicit without a
+claim that all files below the root come from the checkout. Unresolved overlapping
+binds and foreign checkout subdirectories/aliases contradict a hold's identity.
+Metadata affiliation does not excuse an overlapping destination. For a hold, each
+member with inspected mount topology must have a configured service with a known
+checkout target; unsupported sidecar targets fail closed.
+
+Only an individually selected `hold_conflict` can retain a narrowly unresolved
+auxiliary bind: its source is well formed and absent with a canonical existing
+ancestor (ENOENT), its service/target is explicitly configured, and its destination
+is strictly outside the checkout target. Permission/I/O errors, symlink loops,
+unknown targets and malformed paths do not qualify. No name/path ignore list or
+socket assumption is used. Exact unique checkout-root/service/project/stack proof
+is still required. All relevant groups and unknown auxiliary facts stay visible
+and fingerprinted. The resulting hold preserves the selected pool/slot, expected
+and observed namespaces, original record and whole-project container IDs; it does
+not grant ownership or free capacity.
+
+The auxiliary exception never applies to `release_empty_reservation`,
+`retire_intent` or `retire_hold`. Safety-relevant unresolved sources still block
+absence-based release. A mixed batch with an invalid release fails before pending
+writes, even if its hold action is valid. Existing holds may therefore remain
+protected until further evidence supports retirement.
+
+Only wholly proven-disjoint groups are omitted from safety hashes. Every queried
+project is inspected and classified again on apply and pending retry. New members,
+namespace/slot/stack affinity, source resolution or Git identity, configured targets,
+and tmpfs/topology changes invalidate stale safety. Genuinely disjoint churn does
+not. The complete selected batch is revalidated against shared capacity/namespaces.
+This proof concerns Grove metadata ownership, not isolation of arbitrary ports,
+volumes, databases or networks. No container exec/probe, Compose invocation or
+write occurs during diagnosis.
+
+## Plan compatibility
+
+Reconciliation plan/result schema 2 and evidence model 2 are the only application
+contract supported by this build. Resolver v1, capability envelope v1,
+lifecycle/verified-entrypoints v1 and completed registry v2 hold semantics remain
+unchanged. The offline declaration advertises `reconcile.schema_versions: [2]`.
+Consumers requiring reconciliation v1 must refuse this candidate until explicitly
+updated and independently validated; no silent binary substitution or released
+version floor is implied.
+
+Regenerate old saved plans. An old-model pending transaction requires its original
+saved plan and a compatible creator artifact; there is no schema 1 evaluator or
+automatic journal migration. Pending storage does not identify the creator artifact
+or model, so diagnosis does not invent that provenance from an opaque hash.
+Domain-separated model-2 safety plus exact plan/input hashes prevent cross-model
+completion. New pending state still blocks older coordinated mutations, and older
+application refuses the new plan. Completed holds keep their existing registry2
+shape and protection; compatibility claims require tests of the actual older
+binary, not a blanket assertion about old clients.
 
 ## Coordination, interruption and compatibility
 
