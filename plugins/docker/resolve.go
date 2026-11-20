@@ -44,26 +44,34 @@ type runtimeContainer struct {
 // ResolveRuntime inspects all containers with the requested Compose service label.
 // Project names, slot records, and shell exports cannot establish checkout identity.
 func ResolveRuntime(ctx context.Context, checkout, service, target string) (RuntimeResolution, error) {
+	containers, err := inspectRuntimeContainers(ctx, "label=com.docker.compose.service="+service)
+	if err != nil {
+		return RuntimeResolution{}, err
+	}
+	return resolveContainers(checkout, service, target, containers), nil
+}
+
+func inspectRuntimeContainers(ctx context.Context, filter string) ([]runtimeContainer, error) {
 	// A remote daemon may report identical path strings for a different host.
 	// Refuse that unverified identity rather than returning a false match.
 	endpoint := os.Getenv("DOCKER_HOST")
 	if endpoint == "" || os.Getenv("DOCKER_CONTEXT") != "" {
 		out, err := cmdexec.Output(ctx, "docker", []string{"context", "inspect", "--format", "{{.Endpoints.docker.Host}}"}, "", cmdexec.Docker)
 		if err != nil {
-			return RuntimeResolution{}, fmt.Errorf("resolve Docker endpoint: %w", err)
+			return nil, fmt.Errorf("resolve Docker endpoint: %w", err)
 		}
 		endpoint = strings.TrimSpace(string(out))
 	}
 	if !strings.HasPrefix(endpoint, "unix://") && !strings.HasPrefix(endpoint, "npipe://") {
-		return RuntimeResolution{}, fmt.Errorf("runtime resolution requires a local Docker socket")
+		return nil, fmt.Errorf("runtime resolution requires a local Docker socket")
 	}
-	out, err := cmdexec.Output(ctx, "docker", []string{"ps", "-a", "-q", "--no-trunc", "--filter", "label=com.docker.compose.service=" + service}, "", cmdexec.Docker)
+	out, err := cmdexec.Output(ctx, "docker", []string{"ps", "-a", "-q", "--no-trunc", "--filter", filter}, "", cmdexec.Docker)
 	if err != nil {
-		return RuntimeResolution{}, fmt.Errorf("query Docker containers: %w", err)
+		return nil, fmt.Errorf("query Docker containers: %w", err)
 	}
 	ids := strings.Fields(string(out))
 	if len(ids) == 0 {
-		return resolveContainers(checkout, service, target, nil), nil
+		return nil, nil
 	}
 	// Batch to bound argument size. If any inspection races with removal, fail closed.
 	var containers []runtimeContainer
@@ -72,18 +80,18 @@ func ResolveRuntime(ctx context.Context, checkout, service, target string) (Runt
 		args := append([]string{"inspect", "--type", "container"}, ids[start:end]...)
 		out, err = cmdexec.Output(ctx, "docker", args, "", cmdexec.Docker)
 		if err != nil {
-			return RuntimeResolution{}, fmt.Errorf("inspect Docker containers: %w", err)
+			return nil, fmt.Errorf("inspect Docker containers: %w", err)
 		}
 		var batch []runtimeContainer
 		if err := json.Unmarshal(out, &batch); err != nil {
-			return RuntimeResolution{}, fmt.Errorf("decode Docker containers: %w", err)
+			return nil, fmt.Errorf("decode Docker containers: %w", err)
 		}
 		if len(batch) != end-start {
-			return RuntimeResolution{}, fmt.Errorf("incomplete Docker inspection")
+			return nil, fmt.Errorf("incomplete Docker inspection")
 		}
 		containers = append(containers, batch...)
 	}
-	return resolveContainers(checkout, service, target, containers), nil
+	return containers, nil
 }
 
 func resolveContainers(checkout, service, target string, containers []runtimeContainer) RuntimeResolution {

@@ -74,7 +74,7 @@ For projects whose Docker services are defined in a shared, external compose set
 
 ### Isolated Stack Mode
 
-Isolated stacks allow multiple independent Docker environments to run simultaneously for the same worktree. This is designed for AI agent workflows where several agents need their own database and service instances without conflicting with each other or the developer's active stack.
+Isolated stacks allow multiple independent Docker environments to run simultaneously for the same worktree. Each slot has a separate Compose project. Database, volume, network, and routing isolation depend on the template; these resources may still be shared.
 
 **Starting an isolated stack:**
 
@@ -86,6 +86,12 @@ Discovery includes running and stopped containers labeled with the external root
 the first template's directory. `grove ps` and isolated startup fail when Docker
 cannot be queried or multiple Compose projects claim one slot. A local reservation
 without containers is reported as stopped; it is not evidence of a running stack.
+
+CLI `up` resumes verified checkout-owned isolated intent even in fresh processes.
+CLI `down` requires verified isolated ownership when agent stacks are enabled,
+retains intent after freeing the slot, and never falls through to shared teardown.
+See [checkout-owned lifecycle](../../docs/COMMAND_SPECIFICATIONS.md#checkout-owned-isolated-lifecycle)
+for recovery, ledger compatibility, and snapshot limits.
 
 The slot is allocated automatically (lowest free, numbered from 1); there is no
 `--slot` flag. Each isolated stack gets:

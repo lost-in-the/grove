@@ -87,7 +87,7 @@ func (p *Plugin) Init(cfg *config.Config) error {
 
 	// Select strategy based on mode
 	if cfg != nil && cfg.IsExternalDockerMode() {
-		if p.forceIsolated || isAgentMode(cfg) {
+		if (p.forceIsolated || isAgentMode(cfg)) && buildSlotManager(cfg) != nil {
 			p.strategy = newAgentExternalStrategy(cfg)
 		} else {
 			p.strategy = newExternalStrategy(cfg)

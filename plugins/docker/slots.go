@@ -8,8 +8,9 @@ import (
 
 // SlotInfo represents an allocated slot
 type SlotInfo struct {
-	Slot     int    `json:"slot"`
-	Worktree string `json:"worktree"`
+	Slot         int    `json:"slot"`
+	Worktree     string `json:"worktree"`
+	CheckoutPath string `json:"checkout_path,omitempty"`
 }
 
 // SlotManager manages agent slot allocation using a file-based JSON store

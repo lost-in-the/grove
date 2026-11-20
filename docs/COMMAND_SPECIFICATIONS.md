@@ -1414,7 +1414,7 @@ When no Docker is configured, the `services` field is `null`/omitted.
 
 **Purpose:** Bring the stack to the worktree you are in, and start it.
 
-Two things can move: you, and the stack. `grove to` moves you. `grove up` brings the stack here. `grove to <name> --up` does both. In external mode `grove up` writes `env_var` to the env file, then starts the services.
+Two things can move: you, and the stack. `grove to` moves you. `grove up` brings the stack here. `grove to <name> --up` does both. In shared external mode `grove up` writes `env_var` to the env file, then starts the services.
 
 **Usage:**
 ```
@@ -1422,7 +1422,7 @@ grove up [flags]
 
 Flags:
   -d, --detach    Run in background (default: true)
-      --isolated  Start an isolated stack with its own containers and database
+      --isolated  Start a separate Compose stack (isolation depends on template)
                   (for parallel agents; a slot is allocated automatically)
 ```
 
@@ -1449,6 +1449,39 @@ Flags:
 
 ---
 
+### Checkout-owned isolated lifecycle
+
+With agent stacks configured, CLI `up` and `down` inspect runtime mounts and
+canonical checkout reservations instead of relying on `GROVE_AGENT_MODE`,
+`AGENT_SLOT`, or `COMPOSE_PROJECT_NAME`.
+
+- First allocation still requires `up --isolated` (or existing explicit agent-mode
+  intent). Plain `up` with no isolated evidence retains shared-mode behavior.
+- An existing reservation/runtime or remembered isolated intent makes plain `up`
+  resume isolated mode. A running unchanged stack is left running.
+- `down` targets only the verified checkout-owned project. With agent stacks
+  configured and no verified isolated ownership, it refuses shared fallback.
+- Successful teardown frees the numbered slot but retains isolated intent.
+  Repeated `down` is a no-op; subsequent plain `up` allocates an isolated slot.
+- A missing runtime with a canonical reservation can be cleaned up or restarted.
+  Missing/legacy reservations require unique observed bind-mount evidence before
+  adoption. Corrupt ledgers, conflicting paths, unknown Docker state, conflicting
+  occupancy, or multiple runtimes stop the operation.
+- Failed startup, teardown, or post-teardown verification retains the reservation
+  for retry. Foreign ownership conflicts require reconciliation, not a blind retry.
+
+Canonical `checkout_path` is optional metadata on active `.slots.json` records.
+Remembered intent lives in the adjacent `.slots.json.intents` sidecar; keep both
+machine-local and out of version control. Slot zero is never written to the active
+ledger, preserving its positive-slot format for older binaries. Intent persists
+until explicitly reconciled; automatic intent cleanup after worktree removal is
+outside this increment.
+
+Only CLI `up`/`down` use this ownership gate; removal hooks, switching, logs, and
+restart retain their existing routing. Inspection is a snapshot, not a cross-project
+lifetime lock. Template edits and concurrent external mutation still require care.
+Database, network, and volume isolation depend on the template, not `--isolated`.
+
 ### grove down
 
 **Purpose:** Stop the stack: this worktree's own stack (local mode) or the one shared stack (external mode).
@@ -1461,11 +1494,11 @@ grove down
 auto-detected and torn down)
 ```
 
-**External mode:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
+**External mode without enabled agent stacks:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
 ```
 Stopping the stack. It is on 'main', not here.
 ```
-With the env var unset, or the stack on here, no notice is printed. A worktree with an isolated agent stack tears down that stack instead.
+With the env var unset, or the stack on here, no notice is printed. With agent stacks enabled, the checkout-owned lifecycle rules above apply instead.
 
 **Output:**
 ```

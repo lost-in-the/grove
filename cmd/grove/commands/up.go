@@ -16,7 +16,7 @@ var (
 
 func init() {
 	upCmd.Flags().BoolVarP(&upDetach, "detach", "d", true, "Run containers in the background")
-	upCmd.Flags().BoolVar(&upIsolated, "isolated", false, "Start an independent stack with its own containers and database")
+	upCmd.Flags().BoolVar(&upIsolated, "isolated", false, "Start a separate Compose stack; resource isolation depends on its template")
 	rootCmd.AddCommand(upCmd)
 }
 
@@ -34,8 +34,9 @@ file) and starts it. By default the stack runs in the background.
 
 'grove to <name>' only moves you. Use 'grove up' after it, or 'grove to <name> --up'.
 
-Use --isolated to start a fully independent stack with its own containers,
-database, and routing. Useful when you need multiple stacks running simultaneously.
+Use --isolated for first allocation of a separate Compose stack. Database and
+resource isolation depend on the template; resources may be shared. Existing
+checkout-owned isolated intent is resumed without shell exports.
 
 Examples:
   grove up                 # Bring the stack up in the background
@@ -50,6 +51,9 @@ Examples:
 		// worktree directory basename, so cwd must be normalized (running
 		// from a subdirectory would otherwise register a slot under the
 		// subdirectory's name, which later lookups would never match).
+		if err := ctx.RequireConfig("start a stack"); err != nil {
+			return err
+		}
 		root, err := currentWorktreeRoot(ctx)
 		if err != nil {
 			return err
@@ -71,7 +75,7 @@ Examples:
 		// Start containers — no spinner here: docker compose writes its own
 		// progress to stderr, and wrapping it in Bubbletea causes flashing.
 		cli.Step(stderr, "Bringing the stack up...")
-		if err := plugin.Up(root, upDetach); err != nil {
+		if err := plugin.UpCheckout(cmd.Context(), root, upDetach); err != nil {
 			return fmt.Errorf("failed to bring the stack up: %w", err)
 		}
 		if upDetach && !upIsolated {

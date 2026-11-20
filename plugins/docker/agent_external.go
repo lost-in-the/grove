@@ -20,10 +20,12 @@ import (
 // agentExternalStrategy implements the docker mode for agent worktrees that run
 // independent stacks (not sharing the main compose services).
 type agentExternalStrategy struct {
-	cfg   *config.Config
-	ext   *config.ExternalComposeConfig
-	agent *config.AgentStackConfig
-	slots *SlotManager
+	cfg           *config.Config
+	ext           *config.ExternalComposeConfig
+	agent         *config.AgentStackConfig
+	slots         *SlotManager
+	lifecyclePath string
+	lifecycleSlot int
 }
 
 func newAgentExternalStrategy(cfg *config.Config) *agentExternalStrategy {
@@ -142,7 +144,17 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 		excluded[slot] = true
 	}
 
-	slot, err := s.slots.AllocateExcluding(wtName, excluded)
+	var slot int
+	if s.lifecyclePath != "" {
+		for occupied := range occupants {
+			if occupied != s.lifecycleSlot {
+				excluded[occupied] = true
+			}
+		}
+		slot, err = s.slots.allocateCheckout(s.lifecyclePath, excluded)
+	} else {
+		slot, err = s.slots.AllocateExcluding(wtName, excluded)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to allocate agent slot: %w", err)
 	}
@@ -157,7 +169,7 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	// Check that the required external Docker network exists (if configured)
 	if s.agent.Network != "" {
 		if err := checkDockerNetwork(s.agent.Network); err != nil {
-			_ = s.slots.Release(wtName)
+			_ = s.releaseStartupSlot(wtName, slot)
 			return err
 		}
 	}
@@ -188,13 +200,16 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	if err := cmd.Run(); err != nil {
 		stderrScan.Flush()
 		if holder, ok := s.foreignSlotHolder(composePath, slot, projectName); ok {
+			if s.lifecyclePath != "" {
+				return fmt.Errorf("slot %d is held by compose project %q; reservation retained, reconcile ownership before retry: %w", slot, holder, err)
+			}
 			// The pre-allocation occupancy check missed this — most likely a
 			// race where the other grove project started its stack in the
 			// gap between our check and `docker compose up`. Release so a
 			// retry picks a different slot instead of failing the same way
 			// forever (#147). This specific cause wins over the generic
 			// unset-variable enrichment below.
-			_ = s.slots.Release(wtName)
+			_ = s.releaseStartupSlot(wtName, slot)
 			return fmt.Errorf("slot %d is already in use by compose project %q — "+
 				"another grove project mounting this shared stack holds it; "+
 				"run 'grove up' again to retry with a different slot: %w", slot, holder, err)
@@ -569,4 +584,12 @@ func linuxMemoryGB() float64 {
 		return float64(kb) / (1024 * 1024)
 	}
 	return 0
+}
+
+func (s *agentExternalStrategy) releaseStartupSlot(name string, slot int) error {
+	if s.lifecyclePath != "" {
+		// Keep exact identity across failed startup; down can release it safely.
+		return nil
+	}
+	return s.slots.Release(name)
 }
