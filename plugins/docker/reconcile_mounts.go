@@ -32,10 +32,32 @@ type reconcileMountEvidence struct {
 }
 type reconcileSource struct{ Path, State, Role, Root, Common, Problem string }
 
-func (s *reconcileSnapshot) configuredTarget(service string) (string, bool) {
+func (s *reconcileSnapshot) configuredTarget(ctx context.Context, c runtimeContainer) (string, bool) {
+	service := c.Config.Labels["com.docker.compose.service"]
 	strategy := newAgentExternalStrategy(s.cfg)
 	if service == "" || (!containsString(strategy.agent.Services, service) && !containsString(strategy.ext.Services, service)) {
-		return "", false
+		// A service-specific declaration does not enroll a lifecycle service.
+		// Require this container's unique observed root; a declaration for an
+		// unused destination must not reclassify an unresolved root as auxiliary.
+		target := strategy.ext.MountDests[service]
+		if service == "" || !cleanContainerPath(target) {
+			return "", false
+		}
+		matches := 0
+		for _, mount := range c.Mounts {
+			if mount.Destination != target {
+				continue
+			}
+			matches++
+			if mount.Type != "bind" {
+				return "", false
+			}
+			source := s.observeSource(ctx, mount.Source)
+			if source.State != "known" || source.Root == "" || source.Path != source.Root || source.Role == "git_metadata" {
+				return "", false
+			}
+		}
+		return target, matches == 1
 	}
 	target := lifecycleMountTarget(strategy.ext, service)
 	return target, cleanContainerPath(target)

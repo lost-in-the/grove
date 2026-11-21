@@ -234,7 +234,7 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 				return nil, nil, fmt.Errorf("missing inspected mount topology")
 			}
 			g.TopologyHashes[c.ID] = reconcileHash(topology)
-			target, targetKnown := s.configuredTarget(c.Config.Labels["com.docker.compose.service"])
+			target, targetKnown := s.configuredTarget(ctx, c)
 			for _, m := range topology.Mounts {
 				fact := reconcileMountEvidence{ContainerID: c.ID, Service: c.Config.Labels["com.docker.compose.service"], Type: m.Type, Source: m.Source, Destination: m.Destination, Channel: m.Channel, Options: m.Options, Relation: "unknown", Role: "data", SourceState: "not_applicable"}
 				if targetKnown {

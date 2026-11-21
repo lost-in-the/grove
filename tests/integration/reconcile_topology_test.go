@@ -115,6 +115,12 @@ func TestReconcileSchemaCompatibility(t *testing.T) {
 // Run on an unfiltered disposable local-socket daemon whose fixture paths are
 // shared with this client, but whose auxiliary source is NOT client-visible.
 func TestReconcileTopologyUnfilteredDocker(t *testing.T) {
+	testReconcileTopologyDocker(t, false)
+}
+func TestReconcileExplicitRootUnfilteredDocker(t *testing.T) {
+	testReconcileTopologyDocker(t, true)
+}
+func testReconcileTopologyDocker(t *testing.T, explicit bool) {
 	aux := os.Getenv("GROVE_TEST_DAEMON_AUX_SOURCE")
 	if aux == "" {
 		t.Skip("distinct daemon/client auxiliary visibility fixture required")
@@ -142,6 +148,18 @@ func TestReconcileTopologyUnfilteredDocker(t *testing.T) {
 	common := filepath.Join(repo, ".git")
 	template := filepath.Join(pool, "stacks", "template.yml")
 	testhelper.WriteFile(t, template, fmt.Sprintf("services:\n  app:\n    image: alpine:3.22\n    command: [sleep, '600']\n    stop_grace_period: 1s\n    tmpfs:\n      - /transaction-checkout/app/cache:rw,size=65536\n    volumes:\n      - ${APP_DIR}:/transaction-checkout/app\n      - %s:/aux/agent\n      - %s:/metadata\n", aux, common))
+	if explicit {
+		configData, err := os.ReadFile(configFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testhelper.WriteFile(t, configFile, strings.Replace(string(configData), "env_var =", "mount_dests = { helper = \"/transaction-checkout/app\" }\nenv_var =", 1))
+		contents, err := os.ReadFile(template)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testhelper.WriteFile(t, template, string(contents)+fmt.Sprintf("  helper:\n    image: alpine:3.22\n    command: [sleep, '600']\n    stop_grace_period: 1s\n    volumes:\n      - ${APP_DIR}:/transaction-checkout/app\n      - %s:/aux/agent\n", aux))
+	}
 	roots := map[string]string{}
 	for _, name := range []string{"actual-one", "actual-two", "caller"} {
 		p := filepath.Join(filepath.Dir(repo), name)
@@ -297,6 +315,12 @@ func TestReconcileTopologyUnfilteredDocker(t *testing.T) {
 	testhelper.WriteFile(t, filepath.Join(gate, "release"), "ready")
 	finishTransaction(t, applying, false)
 	finishTransaction(t, startup, false)
+	if explicit {
+		output, err := exec.Command("docker", "ps", "-a", "--filter", "label=com.docker.compose.project="+namespace+"-agent-3", "--format", `{{.Label "com.docker.compose.service"}}`).Output()
+		if err != nil || strings.TrimSpace(string(output)) != "app" {
+			t.Fatalf("unmanaged service enrolled: %s %v", output, err)
+		}
+	}
 	run(binary, roots["caller"], false, "reconcile", "--apply", file, "--select", selection)
 	run(old, roots["actual-one"], true, "down")
 	for i, p := range []string{one, two, sentinel} {
@@ -316,5 +340,44 @@ func TestReconcileTopologyUnfilteredDocker(t *testing.T) {
 	data, e := os.ReadFile(envFile)
 	if e != nil || string(data) != "APP_DIR=unchanged\n" {
 		t.Fatal("shared env changed")
+	}
+}
+
+func TestExplicitRootResolveEquivalent(t *testing.T) {
+	isolateLifecycleHome(t)
+	binary := buildGroveBinary(t)
+	repo := testhelper.SetupRailsFixture(t)
+	pool := t.TempDir()
+	transactionConfig(t, repo, pool, "sample", "stacks/template.yml")
+	cfgPath := filepath.Join(repo, ".grove", "config.toml")
+	cfg, e := os.ReadFile(cfgPath)
+	if e != nil {
+		t.Fatal(e)
+	}
+	original := strings.ReplaceAll(string(cfg), `mount_dest = "/transaction-checkout"`, ``)
+	testhelper.WriteFile(t, cfgPath, original)
+	fake := t.TempDir()
+	inventory := filepath.Join(fake, "inventory.json")
+	testhelper.WriteFile(t, inventory, fmt.Sprintf(`[{"Id":"fixture-id","Config":{"Labels":{"com.docker.compose.project":"shared","com.docker.compose.service":"helper"}},"State":{"Status":"running","Running":true},"Mounts":[{"Type":"bind","Source":%q,"Destination":"/app"}]}]`, repo))
+	testhelper.WriteFile(t, filepath.Join(fake, "docker"), "#!/bin/sh\ncase \"$1\" in ps) echo fixture-id;; inspect) cat \"$EXPLICIT_INVENTORY\";; *) exit 97;; esac\n")
+	if e := os.Chmod(filepath.Join(fake, "docker"), 0755); e != nil {
+		t.Fatal(e)
+	}
+	run := func() []byte {
+		t.Helper()
+		cmd := exec.Command(binary, "resolve", "--json", "--service", "helper")
+		cmd.Dir = repo
+		cmd.Env = append(slotDiscoveryEnv(), "PATH="+fake+string(os.PathListSeparator)+os.Getenv("PATH"), "DOCKER_HOST=unix:///fixture/docker.sock", "DOCKER_CONTEXT=", "EXPLICIT_INVENTORY="+inventory, "AGENT_SLOT=99", "COMPOSE_PROJECT_NAME=stale-agent-99")
+		b, e := cmd.CombinedOutput()
+		if e != nil {
+			t.Fatalf("resolve: %v %s", e, b)
+		}
+		return b
+	}
+	before := run()
+	testhelper.WriteFile(t, cfgPath, strings.Replace(original, "env_var =", "mount_dests = { helper = \"/app\" }\nenv_var =", 1))
+	after := run()
+	if !bytes.Equal(before, after) || !bytes.Contains(after, []byte(`"state": "running"`)) {
+		t.Fatalf("resolve changed: %s / %s", before, after)
 	}
 }

@@ -193,3 +193,26 @@ Remote Docker endpoints are unsupported. A successful filtered fixture test prov
 only that fixture view; unfiltered diagnosis/refusal and unfiltered end-to-end apply
 must be reported separately. A clean independent local-socket daemon can validate
 unfiltered apply without changing a user's existing runtime metadata.
+
+## Explicit root targets outside managed services
+
+An exact `external.mount_dests[service]` entry can establish a reconciliation
+root target for an otherwise unmanaged service only when that container has a
+unique inspected bind at the target, resolving exactly to an independently
+verified registered Git checkout root. A default/global target or
+`non_blocking_services` entry alone does not qualify. An unused target, subtree,
+file, unresolved root, or contradictory overlay cannot supply this proof.
+
+This is the existing cross-command root-target declaration, not observation-only
+configuration. It changes neither lifecycle service membership nor hold-owner
+discovery. Every member of a selected hold project still must agree with the
+managed service's verified owner; foreign roots and overlays refuse. The auxiliary
+exception remains capacity-preserving and hold-only. No subtree interpretation is
+introduced. An explicit `/app` entry preserves resolve's existing default `/app`
+behavior; other target values can change resolve's identity checks.
+
+The schema remains 2, but safety hashes distinguish the explicit-root-target proof
+revision. Pre-fix saved plans must regenerate. Pending transactions must finish
+using their exact creator artifact and saved plan; old/new artifacts refuse each
+other's pending safety rather than reinterpret it. Completed registry2 holds keep
+the same representation and protection.
