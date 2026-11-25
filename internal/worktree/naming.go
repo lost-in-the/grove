@@ -192,6 +192,9 @@ func extractProjectNameFromRemote(remoteURL string) string {
 	return filepath.Base(remoteURL)
 }
 
+// ProjectNameFromRemote uses the same local remote-name parsing as Grove displays.
+func ProjectNameFromRemote(remoteURL string) string { return extractProjectNameFromRemote(remoteURL) }
+
 // DeriveWorktreeName derives a suggested worktree name from a branch name.
 // Strategy "last_segment" (default) takes the part after the last "/".
 // E.g., "feat/agent-slot-db" → "agent-slot-db", "main" → "main".
@@ -260,6 +263,12 @@ func (m *Manager) FullName(name string) string {
 // raw `git worktree add`).
 func (m *Manager) ShortName(fullName string) string {
 	short, _ := shortNameFromFull(fullName, m.GetProjectName(), m.getNamePattern())
+	return short
+}
+
+// ShortNameForPattern applies Grove's display-name extraction without Git or I/O.
+func ShortNameForPattern(fullName, project, pattern string) string {
+	short, _ := shortNameFromFull(fullName, project, EffectiveNamePattern(pattern))
 	return short
 }
 

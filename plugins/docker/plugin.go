@@ -246,6 +246,7 @@ var ErrAgentStackNotConfigured = errors.New("agent stack not configured")
 // this grove project's own slot records with ground-truth container
 // occupancy discovered across the shared external compose stack (#147).
 type StackSlotStatus struct {
+	URL      string
 	Slot     int
 	Worktree string // this project's worktree name; empty when the slot isn't attributed to this project
 	Project  string // compose project currently holding the slot (may belong to a different grove project)
@@ -338,6 +339,9 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 		default:
 			continue // occupant slot with neither a local record nor a resolvable owner
 		}
+		if !status.Foreign {
+			status.URL = AgentURL(cfg, slot)
+		}
 		result = append(result, status)
 	}
 
@@ -351,13 +355,46 @@ func AgentURL(cfg *config.Config, slot int) string {
 	if cfg == nil || cfg.Plugins.Docker.External == nil || cfg.Plugins.Docker.External.Agent == nil {
 		return ""
 	}
+	if namedRouting(cfg) != nil {
+		tx, err := readLifecycle(cfg)
+		if err != nil || tx.registry.Pending != nil {
+			return ""
+		}
+		for _, claim := range tx.registry.Claims {
+			if claim.Ledger != tx.ledger || claim.Project != AgentComposeProjectName(cfg, slot) || claim.Slot != slot {
+				continue
+			}
+			id, err := CheckoutIdentity(context.Background(), cfg, claim.Checkout)
+			if err != nil {
+				return ""
+			}
+			for _, name := range tx.routes.Claims {
+				if name.Checkout == claim.Checkout {
+					return formatNamedAgentURL(cfg.Plugins.Docker.External.Agent.URLPattern, slot, &id)
+				}
+			}
+		}
+		return ""
+	}
 	return formatAgentURL(cfg.Plugins.Docker.External.Agent.URLPattern, slot)
 }
 
 // formatAgentURL substitutes {slot} in a URL pattern. Returns empty string for empty patterns.
 func formatAgentURL(pattern string, slot int) string {
+	return formatNamedAgentURL(pattern, slot, nil)
+}
+
+func formatNamedAgentURL(pattern string, slot int, id *CheckoutIdentityResult) string {
 	if pattern == "" {
 		return ""
+	}
+	for _, token := range []string{"{name}", "{name_prefix}", "{name_suffix}", "{domain}"} {
+		if strings.Contains(pattern, token) && id == nil {
+			return ""
+		}
+	}
+	if id != nil {
+		pattern = strings.NewReplacer("{name}", id.DNS.Label, "{name_prefix}", id.DNS.Prefix, "{name_suffix}", id.DNS.Suffix, "{domain}", id.DNS.Domain).Replace(pattern)
 	}
 	return strings.ReplaceAll(pattern, "{slot}", fmt.Sprintf("%d", slot))
 }

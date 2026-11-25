@@ -83,7 +83,7 @@ Examples:
 					Running: s.Running,
 				}
 				if !s.Foreign {
-					entry.URL = docker.AgentURL(cfg, s.Slot)
+					entry.URL = s.URL
 				}
 				out = append(out, entry)
 			}
@@ -121,7 +121,7 @@ Examples:
 				cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
 				continue
 			}
-			url := docker.AgentURL(cfg, s.Slot)
+			url := s.URL
 			if url != "" {
 				cli.Bold(w, "  #%d  %-16s %s", s.Slot, s.Worktree, url)
 			} else {

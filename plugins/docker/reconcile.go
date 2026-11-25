@@ -393,7 +393,8 @@ func captureReconciliation(ctx context.Context, checkout string) (*reconcileSnap
 		Worktrees      []reconcileWorktree
 		Exists         map[string]bool
 		Containers     []runtimeContainer
-	}{"reconciliation-evidence-model-2/explicit-root-target-1", retainedObservations, s.scope, cfg, configs, string(out), s.worktrees, existence, s.containers})
+		Routes         routingRegistry
+	}{"reconciliation-evidence-model-2/explicit-root-target-1/named-routing-1", retainedObservations, s.scope, cfg, configs, string(out), s.worktrees, existence, s.containers, tx.routes})
 	return s, nil
 }
 

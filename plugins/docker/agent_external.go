@@ -20,6 +20,7 @@ import (
 // agentExternalStrategy implements the docker mode for agent worktrees that run
 // independent stacks (not sharing the main compose services).
 type agentExternalStrategy struct {
+	routing          *CheckoutIdentityResult
 	cfg              *config.Config
 	ext              *config.ExternalComposeConfig
 	agent            *config.AgentStackConfig
@@ -125,6 +126,9 @@ func (s *agentExternalStrategy) OnPostCreate(_ *hooks.Context) error {
 
 // Up starts a persistent agent stack for the worktree (full stack mode).
 func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
+	if namedRouting(s.cfg) != nil && (s.transaction == nil || s.routing == nil) {
+		return fmt.Errorf("named routing requires coordinated checkout startup")
+	}
 	wtName := filepath.Base(worktreePath)
 	composePath := s.composePath()
 
@@ -229,7 +233,9 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 
 	fmt.Fprintf(os.Stderr, "Agent stack started (slot %d)\n", slot)
 	if s.agent.URLPattern != "" {
-		fmt.Fprintf(os.Stderr, "Available at: %s\n", formatAgentURL(s.agent.URLPattern, slot))
+		if url := formatNamedAgentURL(s.agent.URLPattern, slot, s.routing); url != "" {
+			fmt.Fprintf(os.Stderr, "Available at: %s\n", url)
+		}
 	}
 
 	return nil
@@ -237,6 +243,9 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 
 // Down stops and removes a persistent agent stack.
 func (s *agentExternalStrategy) Down(worktreePath string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	wtName := filepath.Base(worktreePath)
 
 	slot, err := s.slots.FindSlot(wtName)
@@ -293,6 +302,9 @@ func (s *agentExternalStrategy) agentContext(worktreePath string) agentCtx {
 
 // Run executes a command in an ephemeral container using the agent compose project.
 func (s *agentExternalStrategy) Run(worktreePath string, service string, command string, hookEnv []string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	env := ac.env
@@ -310,6 +322,9 @@ func (s *agentExternalStrategy) Run(worktreePath string, service string, command
 
 // Exec runs a command in an already-running agent container.
 func (s *agentExternalStrategy) Exec(worktreePath string, service string, command string, hookEnv []string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	env := ac.env
@@ -350,6 +365,9 @@ func (s *agentExternalStrategy) Logs(worktreePath string, service string, follow
 
 // Restart restarts agent containers.
 func (s *agentExternalStrategy) Restart(worktreePath string, service string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	args := []string{"restart"}
@@ -431,6 +449,9 @@ func (s *agentExternalStrategy) agentEnv(worktreePath string, slot int) []string
 	env := []string{
 		s.ext.EnvVar + "=" + worktreePath,
 	}
+	if s.routing != nil {
+		env = append(env, s.routing.env()...)
+	}
 	if slot > 0 {
 		env = append(env, fmt.Sprintf("AGENT_SLOT=%d", slot))
 	}
@@ -507,9 +528,7 @@ func agentComposeCommand(composePath string, templateFiles []string, projectName
 
 	cmd := exec.Command("docker", cmdArgs...)
 	cmd.Dir = composePath
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = routingComposeEnvironment(env)
 	return cmd
 }
 

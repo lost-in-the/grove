@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -151,7 +150,7 @@ func probeServiceHealth(composePath, envFile string, env []string, timeout time.
 	cmd.Dir = composePath
 	// Always start from the parent process env so PATH/HOME/etc. are available,
 	// then layer caller-supplied vars on top.
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = routingComposeEnvironment(env)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("compose ps: %w", err)

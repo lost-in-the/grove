@@ -39,6 +39,7 @@ This document provides exhaustive specifications for each grove command. Every b
    - [grove test](#grove-test)
 7. [Utility Commands](#utility-commands)
    - [grove capabilities](#grove-capabilities)
+   - [grove identity](#grove-identity)
    - [grove config](#grove-config)
    - [grove init](#grove-init)
    - [grove repair](#grove-repair)
@@ -2245,6 +2246,18 @@ Schema version 1 includes `build` and `capabilities.resolve`, `.lifecycle`,
 `.verified_entrypoints`, `.reconcile`. Unknown provenance is null. Supported
 contracts do not establish readiness or authorize startup/migration. See the
 [complete shape, consumer gate and minimum-build policy](RUNTIME_CAPABILITIES.md).
+
+### grove identity
+
+Unreleased read-only `grove identity --json` returns schema 1 canonical checkout
+path, short name, main status and configured DNS label/prefix/suffix/domain.
+Requires explicit `plugins.docker.external.agent.named_routing.base_domain`.
+No positional arguments. Success is JSON stdout; invalid input or uncertain/
+conflicting identity returns structured JSON stderr/exit 4 with empty stdout.
+No Docker, locks, writes, hooks, logging, migrations or update checks. This is a
+routing snapshot, not a reservation or execution identity. Main retains its base
+domain; named isolated main is refused. See the [complete naming, environment,
+collision and compatibility contract](CHECKOUT_NAMED_ROUTING.md).
 
 ### grove config
 

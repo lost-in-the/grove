@@ -30,6 +30,9 @@ func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) e
 	p.transaction = tx
 	defer func() { p.transaction = nil }()
 	if tx != nil {
+		if err := tx.checkRoutingConfiguration(ctx, checkout); err != nil {
+			return err
+		}
 		if err := tx.enrollLegacy(ctx, checkout); err != nil {
 			return err
 		}
@@ -49,11 +52,33 @@ func (p *Plugin) UpCheckout(ctx context.Context, checkout string, detach bool) e
 		if tx != nil && !detach {
 			return fmt.Errorf("coordinated lifecycle requires detached startup")
 		}
+		if namedRouting(p.cfg) != nil {
+			identity, err := CheckoutIdentity(ctx, p.cfg, checkout)
+			if err != nil {
+				return err
+			}
+			if !identity.Checkout.IsMain {
+				return fmt.Errorf("named linked checkout requires grove up --isolated for first startup; shared fallback refused")
+			}
+			external, ok := p.strategy.(*externalStrategy)
+			if !ok {
+				return fmt.Errorf("named shared main requires external Compose strategy")
+			}
+			external.routing = &identity
+			if err := tx.reserveSharedRoot(identity); err != nil {
+				return err
+			}
+		}
 		return p.Up(checkout, detach)
 	}
 	if !detach {
 		return fmt.Errorf("coordinated isolated startup requires --detach; follow logs after startup")
 	}
+	identity, err := tx.routingIdentity(ctx, plan.root, true)
+	if err != nil {
+		return err
+	}
+	plan.strategy.routing = identity
 	if plan.slot > 0 {
 		if err := tx.claim(plan.root, plan.slot); err != nil {
 			return err
@@ -81,6 +106,9 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 	p.transaction = tx
 	defer func() { p.transaction = nil }()
 	if tx != nil {
+		if err := tx.checkRoutingConfiguration(ctx, checkout); err != nil {
+			return err
+		}
 		if err := tx.restore(checkout); err != nil {
 			return err
 		}
@@ -100,6 +128,11 @@ func (p *Plugin) DownCheckout(ctx context.Context, checkout string) error {
 }
 
 func (p *Plugin) stopCheckoutPlan(ctx context.Context, tx *lifecycleTransaction, plan *checkoutLifecycle) error {
+	identity, err := tx.routingIdentity(ctx, plan.root, false)
+	if err != nil {
+		return err
+	}
+	plan.strategy.routing = identity
 	if plan.slot == 0 {
 		return nil
 	}
@@ -151,6 +184,17 @@ func (p *Plugin) checkoutLifecycle(ctx context.Context, checkout string) (*check
 	record, known, err := checkoutRecord(records, root)
 	if err != nil {
 		return nil, err
+	}
+	// A durable named-startup claim also remembers isolated intent when a process
+	// died before writing its first local slot reservation. It is not ownership
+	// evidence: the runtime and namespace checks below still apply in full.
+	if !known && p.transaction != nil {
+		for _, c := range p.transaction.routes.Claims {
+			if c.Checkout == root {
+				known = true
+				record = SlotInfo{CheckoutPath: root}
+			}
+		}
 	}
 	s := newAgentExternalStrategy(p.cfg)
 	observed := 0

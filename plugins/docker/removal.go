@@ -27,6 +27,9 @@ func RemoveCheckout(ctx context.Context, cfg *config.Config, checkout string, re
 	}
 	defer tx.close()
 	p.transaction = tx
+	if err := tx.checkRoutingConfiguration(ctx, checkout); err != nil {
+		return err
+	}
 	if err := tx.restore(checkout); err != nil {
 		return fmt.Errorf("removal ownership: %w", err)
 	}

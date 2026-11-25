@@ -720,8 +720,8 @@ func TestAgentComposeCommand_WithEnv(t *testing.T) {
 
 func TestAgentComposeCommand_WithoutEnv(t *testing.T) {
 	cmd := agentComposeCommand("/tmp", []string{"/tmp/template.yml"}, "test-agent-1", nil, "up")
-	if len(cmd.Env) != 0 {
-		t.Errorf("Expected no env override, got %d vars", len(cmd.Env))
+	if !strings.Contains(strings.Join(cmd.Env, "\n"), "GROVE_CHECKOUT_DOMAIN=") {
+		t.Fatal("routing environment was not cleared")
 	}
 }
 

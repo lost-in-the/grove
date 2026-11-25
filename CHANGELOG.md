@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add read-only checkout DNS identity and opt-in named routing with authoritative Compose domain exports, canonical short-alias claims, coordinated collision checks and preserved slot-registry compatibility. Older clients do not enforce name claims.
+
 - Recognize explicit per-service reconciliation root targets outside managed services only with verified exact-root bind evidence; retain lifecycle membership and reject cross-revision saved/pending safety.
 
 - Add reconciliation plan/result schema 2 with typed mount topology, HostConfig tmpfs evidence, verified Git-metadata affiliation and capacity-preserving auxiliary-mount holds. Complete disjoint image-only projects no longer need a Git bind; unresolved evidence cannot release capacity. Resolver v1 and registry v2 hold semantics remain unchanged.

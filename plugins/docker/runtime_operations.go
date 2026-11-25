@@ -21,6 +21,11 @@ func (p *Plugin) operationTargets(ctx context.Context, checkout string, services
 	if plan == nil || plan.slot == 0 {
 		return nil, fmt.Errorf("no verified isolated runtime for this checkout; start it with grove up --isolated")
 	}
+	if !stopped {
+		if _, err := p.transaction.routingIdentity(ctx, plan.root, false); err != nil {
+			return nil, err
+		}
+	}
 	// Validate shared claims without persisting/adopting metadata for an operation.
 	if err := p.transaction.addClaim(plan.root, plan.slot); err != nil {
 		return nil, err

@@ -1,5 +1,9 @@
 # Docker Plugin
 
+Unreleased [checkout named routing](../../docs/CHECKOUT_NAMED_ROUTING.md) provides
+read-only identity before startup and authoritative domain exports for configured
+Compose templates. It preserves resolver v1 and numeric project/slot identities.
+
 The Docker plugin provides automatic container lifecycle management for Grove worktrees. It supports two modes: **local** (each project has its own compose file) and **external** (services defined in a shared, central compose setup).
 
 ## Features

@@ -50,6 +50,12 @@ control database and other resource sharing. See
 [entrypoint boundaries](VERIFIED_RUNTIME_OPERATIONS.md) and
 [metadata reconciliation](RUNTIME_RECONCILIATION.md).
 
+Opt-in [checkout named routing](CHECKOUT_NAMED_ROUTING.md) adds `grove identity --json`
+for host TLS preparation and authoritative `GROVE_CHECKOUT_DOMAIN` template inputs.
+Require its additional capabilities before startup. Named linked checkouts refuse
+shared fallback; plain shared main retains its configured root domain. Name claims
+use a separate registry and are not enforced by older binaries.
+
 ## Multiplexer backends
 
 Grove drives tmux by default and [herdr](https://herdr.dev) when

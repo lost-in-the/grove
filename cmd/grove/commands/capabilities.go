@@ -46,6 +46,10 @@ func init() {
 // Cobra otherwise consumes that word as an unknown flag's value during Find,
 // falling back to root logging and an unstructured error before the command runs.
 func capabilitiesArguments(args []string) ([]string, bool) {
+	return readOnlyArguments(args, "capabilities")
+}
+
+func readOnlyArguments(args []string, command string) ([]string, bool) {
 	for index, arg := range args {
 		if arg == "--" {
 			return nil, false
@@ -53,16 +57,16 @@ func capabilitiesArguments(args []string) ([]string, bool) {
 		if strings.HasPrefix(arg, "-") {
 			continue
 		}
-		if arg == "help" && index+1 < len(args) && args[index+1] == "capabilities" {
-			normalized := []string{"capabilities", "--help"}
+		if arg == "help" && index+1 < len(args) && args[index+1] == command {
+			normalized := []string{command, "--help"}
 			normalized = append(normalized, args[:index]...)
 			normalized = append(normalized, args[index+2:]...)
 			return normalized, true
 		}
-		if arg != "capabilities" {
+		if arg != command {
 			return nil, false
 		}
-		normalized := []string{"capabilities"}
+		normalized := []string{command}
 		normalized = append(normalized, args[:index]...)
 		normalized = append(normalized, args[index+1:]...)
 		return normalized, true

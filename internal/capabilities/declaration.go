@@ -28,10 +28,30 @@ type Build struct {
 
 // Contracts identifies implemented APIs, not the readiness of the caller's system.
 type Contracts struct {
-	Resolve             Resolve     `json:"resolve"`
-	Lifecycle           Lifecycle   `json:"lifecycle"`
-	VerifiedEntrypoints Entrypoints `json:"verified_entrypoints"`
-	Reconcile           Reconcile   `json:"reconcile"`
+	CheckoutIdentity    CheckoutIdentity `json:"checkout_identity"`
+	NamedRouting        NamedRouting     `json:"named_routing"`
+	Resolve             Resolve          `json:"resolve"`
+	Lifecycle           Lifecycle        `json:"lifecycle"`
+	VerifiedEntrypoints Entrypoints      `json:"verified_entrypoints"`
+	Reconcile           Reconcile        `json:"reconcile"`
+}
+
+// CheckoutIdentity declares read-only configured checkout naming.
+type CheckoutIdentity struct {
+	SchemaVersions    []int  `json:"schema_versions"`
+	ReadOnly          bool   `json:"read_only"`
+	Normalization     string `json:"normalization"`
+	PlatformSupported bool   `json:"platform_supported"`
+}
+
+// NamedRouting declares explicit registry activation and cooperative DNS claims.
+type NamedRouting struct {
+	ContractVersion     int    `json:"contract_version"`
+	RegistryVersion     int    `json:"registry_version"`
+	Activation          string `json:"activation"`
+	CollisionScope      string `json:"collision_scope"`
+	OlderClientsGuarded bool   `json:"older_clients_guarded"`
+	PlatformSupported   bool   `json:"platform_supported"`
 }
 
 // Resolve declares the read-only runtime identity contract.
@@ -113,6 +133,8 @@ func declare(label, goos, goarch string, info *debug.BuildInfo) Declaration {
 	return Declaration{
 		SchemaVersion: 1, Build: build,
 		Capabilities: Contracts{
+			CheckoutIdentity:    CheckoutIdentity{[]int{1}, true, "grove_short_name_dns_v1", supported},
+			NamedRouting:        NamedRouting{1, 1, "configured_startup", "local_user_home_domain_named_clients", false, supported},
 			Resolve:             Resolve{SchemaVersions: []int{1}, ReadOnly: true, Identity: "container_id", PlatformSupported: supported},
 			Lifecycle:           Lifecycle{ContractVersion: 1, Coordination: "local_user_home", RegistryReadVersions: []int{1, 2}, RegistryWriteVersions: []int{1, 2}, RegistryUpgrade: "explicit_reconcile_apply", PlatformSupported: supported},
 			VerifiedEntrypoints: Entrypoints{ContractVersion: 1, PlatformSupported: supported},

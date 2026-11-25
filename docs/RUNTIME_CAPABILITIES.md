@@ -27,6 +27,20 @@ An example with unavailable VCS metadata:
     "arch": "arm64"
   },
   "capabilities": {
+    "checkout_identity": {
+      "schema_versions": [1],
+      "read_only": true,
+      "normalization": "grove_short_name_dns_v1",
+      "platform_supported": true
+    },
+    "named_routing": {
+      "contract_version": 1,
+      "registry_version": 1,
+      "activation": "configured_startup",
+      "collision_scope": "local_user_home_domain_named_clients",
+      "older_clients_guarded": false,
+      "platform_supported": true
+    },
     "resolve": {
       "schema_versions": [1],
       "read_only": true,
@@ -102,6 +116,14 @@ additional advertised versions do not remove support for the required known one.
 Strings such as `"1"`/`"true"`, numeric booleans, and null required contracts are
 not coercible substitutes. A consumer can require a smaller documented subset
 for a narrower read-only task; it must not infer omitted mutation support.
+
+The opt-in [named routing workflow](CHECKOUT_NAMED_ROUTING.md) additionally requires
+every `checkout_identity` and `named_routing` field with the exact types/values shown
+above. Their registry version refers to the **separate routing file**, not the slot
+registry. `older_clients_guarded: false` is an explicit limitation: older native
+clients remain usable but ignore name protection. Baseline lifecycle preflight alone
+is insufficient for this workflow. The endpoint remains offline; `identity` itself
+reads local Git/configuration/claims and cannot promise DNS/TLS readiness.
 
 Generic [response fixtures](../testdata/capabilities/preflight.json) cover valid,
 additive, missing, wrong-type, unknown-contract and unsupported-platform responses.

@@ -4,6 +4,13 @@ This is an unreleased local CLI capability for macOS/Linux coordinated external
 agent stacks. Use a verified build containing `reconcile`; do not assume an
 installed release supports it. Resolver schema version 1 is unchanged.
 
+Named-routing builds include the separate routing registry in safety snapshots and
+retain its protections through all metadata operations. The `/named-routing-1` safety
+boundary rejects earlier saved/pending plans in either direction without changing
+schema2/evidence2. Regenerate plans; pending work requires its creator artifact and
+exact saved plan. Completed slot-registry 1/2 state remains compatible. Reconciliation
+does not release names or shared base-domain reservations.
+
 ## Diagnose, select, apply
 
 Run from any subdirectory of a registered checkout:

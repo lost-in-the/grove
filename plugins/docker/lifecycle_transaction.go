@@ -15,6 +15,7 @@ import (
 // One host/user lock precedes inspection, registry access, and any ledger lock.
 // Its file is permanent; never rename/unlink it while clients might be running.
 type lifecycleTransaction struct {
+	routes   routingRegistry
 	lock     *os.File
 	file     string
 	pool     string
@@ -112,6 +113,10 @@ func readLifecycle(cfg *config.Config) (*lifecycleTransaction, error) {
 		return fail(fmt.Errorf("unsupported lifecycle claim version"))
 	}
 	if err := validateReconciliationRegistry(tx.registry); err != nil {
+		return fail(err)
+	}
+	tx.routes, err = readRoutingRegistry(filepath.Join(filepath.Dir(tx.file), "routing.json"))
+	if err != nil {
 		return fail(err)
 	}
 	return tx, nil
