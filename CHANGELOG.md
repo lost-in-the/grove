@@ -7,16 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-03
+
+> **Upgrading:** Two behavior changes to note before upgrading. First, **`grove to` and `grove last` no longer touch the Docker stack** (`[switch] container_switch` now defaults to `"off"`): run `grove up`, pass `--up` (`-u`), or set `[switch] container_switch = "auto"` to restore the previous behavior. Second, **worktree creation/adoption is stricter**: `grove new`, `spawn`, `open`, `fork`, `fetch`, and `adopt` now exit 14 if a configured `copy_files` or `symlink_files` entry fails, and config load errors stop creation instead of falling back to defaults. In external Docker mode with isolated stacks (`[plugins.docker.external.agent]`), `grove up` / `grove down` now use verified checkout-owned lifecycle (never falling through to shared teardown), and `grove ps` exits nonzero (exit 6 in `--json`) on discovery failures. Highlights: **verified checkout runtime stack** (`grove capabilities --json`, `grove resolve --json`, `grove identity --json`, `grove reconcile --json`, coordinated lifecycle transactions, and opt-in named routing), **full-screen PR review** and **local diff (`g d`)** in the redesigned TUI dashboard, and **Go 1.26** is now required when building from source.
+
 ### Added
+- Read-only checkout DNS identity (`grove identity --json`) and opt-in named routing (`[plugins.docker.external.agent.named_routing]`) with authoritative Compose domain exports, canonical short-alias claims, coordinated collision checks, and preserved slot-registry compatibility. Older clients do not enforce name claims.
+- Explicit per-service reconciliation root targets outside managed services when verified by exact-root bind evidence; retains lifecycle membership and rejects cross-revision saved/pending safety.
+- Reconciliation plan/result schema 2 with typed mount topology, HostConfig tmpfs evidence, verified Git-metadata affiliation, and capacity-preserving auxiliary-mount holds. Complete disjoint image-only projects no longer need a Git bind; unresolved evidence cannot release capacity. Resolver v1 and registry v2 hold semantics remain unchanged.
+- Offline `grove capabilities --json` (schema 1) declaring compiled resolver, coordinated lifecycle, registry, verified-entrypoint, checkout-identity, named-routing, and reconciliation contracts; unavailable embedded provenance is `null`. Preflight performs no project/daemon probes or logging/update writes.
+- Reconciliation errors identify the canonical Git registration and distinguish failed identity probes from successful root/common-directory mismatches, without pruning or repairing metadata.
+- Read-only `grove reconcile --json` plans and explicitly selected, coordinated metadata-only recovery with non-owning historical holds and retryable version 2 journals. Ownership uncertainty blocks; proven disjoint Compose groups do not block unrelated metadata actions.
+- Verified checkout routing for logs/restart and exec hooks; coordinated switch/auto-up and worktree removal, with explicit refusals for unsupported mutation and reconciliation paths.
+- Isolated startup automatically enrolls verified legacy reservations without restarting existing stacks; inconsistent legacy ownership remains blocked with slot-specific diagnostics.
+- Local CLI isolated lifecycle transactions now coordinate across project ledgers with durable shared claims, canonical pool identities, and child-held locks across parent interruption.
+- Checkout-owned CLI isolated lifecycle: fresh-process up/down verify canonical reservations and runtime mounts, remember stopped intent, and refuse ambiguous ownership or unsafe shared teardown.
+- `grove resolve --json --service <service>` reports a versioned, read-only checkout/runtime snapshot verified through Compose labels and bind mounts.
 - **PR review.** `enter` on a pull request (in the PR browser or in Find) opens a full-screen review with four tabs. The files tab shows the diff file by file with line numbers, a folder rail with `+/-` counts (`t` shows or hides it), `J` / `K` between files, `v` to mark a file viewed (kept across restarts until the file changes), and `z` to fold runs of removed lines. The review opens on the conversation: comments, reviews, and review threads in order, with a check summary; `enter` on a thread opens its file at its line. The commits tab lists the PR's commits, and `enter` shows one commit's files (`a` returns to all). The checks tab lists every check, failing first. `enter` in the files tab opens the file in your editor at the line in view.
 - **Local diff.** `g d` on the dashboard (or `d` in the focused detail pane) reviews the selected worktree's changes against its merge-base with the default branch, committed and uncommitted, in the same frame, without `gh`. Control characters in a diff are shown as symbols, never sent to the terminal.
 
 ### Changed
+- **Breaking:** `grove to` and `grove last` now move you only. They never touch the Docker stack: no env file write, no start, no stop, in every Docker mode. To bring the stack, run `grove up`, or add `--up` (`-u`) to `grove to`, `grove last`, or `grove new`. To get the old behavior on every move, set `[switch] container_switch = "auto"`; its default is now `"off"`.
 - `grove new`, `spawn`, `open`, `fork`, `fetch`, and `adopt` now exit 14 when a configured file was not copied or linked. The worktree is kept. Before, they exited 0.
 - A config that fails to load now stops commands that create or adopt a worktree. Before, they ran on defaults and skipped `copy_files`, symlinks, and hooks.
 - `copy_files` and `symlink_files` entries with `*`, `?`, or `[`, and any entry that is absolute or uses `..`, now fail config validation.
+- `grove to` prints where the stack is on stderr, in external mode: `Stack: on main (not here). Run `grove up` to bring it.` `--json` adds `stack_on` and `stack_here`. `grove to <current>` prints the same line and brings the stack only with `--up`.
+- In the PR browser, `enter` now opens the PR review; `n` creates a worktree from the PR, as `enter` used to.
+- `p` opens the PR browser at once on the last list grove fetched, marked `cached · refreshing`, and swaps in the new list when it arrives, keeping the selected PR. If the refresh fails, the saved list stays. Find's PR results use the saved list too.
+- Dashboard rows are one line: agent state (under herdr), cursor, status, alias, branch chip, counts, age, and session and container glyphs. Ages round the way `git log --date=relative` does (`35h`, `13d`, `11mo`), so a row agrees with git. The cursor no longer hides a row's status. As the terminal narrows, columns drop in a fixed order and long aliases shorten in the middle. `v` adds the commit message back; one line is the new default unless you saved a choice.
+- The header shows the sort and your position in the list (`3/12`) instead of the current branch.
+- Sort modes are name, age (last commit), and dirty; `O` reverses. Age replaces recent (last accessed).
+- New list keys: `gg` / `G`, `ctrl+d` / `ctrl+u`, `l` / `h` for the detail panel. The list pages only on `pgup` / `pgdown`, so a bare `u` no longer pages it.
+- Text colors meet 4.5:1 contrast on the selected row and header too, in every theme. The focused detail panel's title says `focused`.
+- New `tui.list_secondary` setting: `branch` (default), `dir`, or `off`.
+- Pins: `m` then a digit pins the selected worktree to that slot, shown in the row's first column; a bare digit switches to it, also with a filter applied. `1`-`9` no longer switch by row position.
+- `space` opens Find: one search over worktrees, actions, and the PRs and issues already loaded, with fuzzy matching and plain-language synonyms (`fork` finds copy worktree). `?` opens it limited to actions; the full key reference is the `keyboard shortcuts` action there.
+- Warnings and errors are kept for the session; search `messages` in Find to read them after their toast is gone.
+- The dashboard footer is shorter: `↑↓ navigate · enter switch · ␣ find · tab detail · / filter · g goto · ? help`.
+- `g` opens a goto strip above the footer: `g` top of list, `p` pull requests, `i` issues, `c` config, `u` upgrade grove. The footer shows `g goto`.
+- A newer grove release now shows as a `⭡0.12.0` badge in the header instead of the footer. `g u` opens the upgrade overlay, and says `grove is up to date` when nothing newer is cached; bare `u` no longer does anything. The update opt-outs hide the badge, but `g u` still reports the cached release.
+- Under herdr the dashboard tracks agents that need you: the header counts blocked and done agents, `o` adds an `attention` sort, `g a` jumps to the next blocked (or done) agent, and agent state refreshes every 3 seconds without a full reload.
+- `-` switches to the previous worktree, as `grove last` does; its row shows `↩`.
+- Below 110 columns the dashboard shows a one-line summary of the selected worktree instead of a cramped detail panel, and `tab` or `l` opens the detail full screen. Under 44 columns a single line asks for more room, and everything is restored when the terminal widens.
+- The New Worktree wizard is now a single form: Branch, Base, and Alias. It never moves or changes size, and its status line says what `enter` will do. A new branch now starts from the configured default branch, not from whatever the main checkout has checked out. An alias already used by another worktree is reported as an error instead of switching to that worktree.
+- Copy worktree (`f`, formerly fork) and Switch branch (`b`) use the New Worktree form. Copy lets you name the new branch, copies uncommitted changes by default instead of moving them, and waits for the changes check before acting. Switch lists only local branches no worktree has checked out.
+- The config editor is a full screen with one section at a time: `[1] general  [2] behavior  [3] plugins  [4] protection`. `ctrl+n` / `ctrl+p` switch sections, and `1`-`4` jump to one when you are not typing in a text field. Every section has the same height. The header counts unsaved changes against the file on disk, so undoing a change no longer asks to save. `?` now types into a config text field instead of opening help.
+- The config editor no longer offers `skip_branch_notice` and `default_branch_action`. The branch form replaced the notice they controlled; the keys still load without error.
+- Updated the terminal UI libraries: bubbletea 2.0.10, lipgloss 2.0.6, bubbles 2.1.1, and glamour v2, which removes the older lipgloss v1 from the build.
+- Building grove from source now requires Go 1.26 or newer (bubbletea 2.0.10 needs it).
 
 ### Fixed
+- Isolated slot discovery recognizes the first Compose template directory as well as the external root. Startup refuses unknown or ambiguous occupancy; `ps` reports discovery failures with a nonzero exit and no longer marks empty local reservations as running.
 - A missing `copy_files` or symlink source is no longer silent. Stderr names each entry (`Not copied: config/secret.key (missing in the main worktree)`) and says how to fix it. This holds with `--json` too.
 - `--json` on `new`, `spawn`, `fork`, and `open` now includes `provisioned` and `file_setup`, so a script can tell a file was not copied.
 - File setup now runs even when state registration fails, and the failure is reported. The old hint to run `grove repair` did not copy files.
@@ -43,33 +84,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moving uncommitted changes to a copy (`f`, or `grove fork --move-wip`) now also cleans the source in a worktree that tracks no files.
 - Creating a worktree from the dashboard shows hook and Docker output in the activity log as it is printed. Before, the log froze on `Bootstrapping worktree...` for the whole bootstrap and then showed everything at once. (#143)
 - A pull request or issue whose title, labels, or body holds terminal control characters can no longer drive the terminal: titles and labels show them as symbols (`␛`), and bodies drop them, including ones written as character references such as `&#x1b;`, which the markdown renderer would otherwise turn back into control characters.
-
-### Changed
-- **Breaking:** `grove to` and `grove last` now move you only. They never touch the Docker stack: no env file write, no start, no stop, in every Docker mode. To bring the stack, run `grove up`, or add `--up` (`-u`) to `grove to`, `grove last`, or `grove new`. To get the old behavior on every move, set `[switch] container_switch = "auto"`; its default is now `"off"`.
-- `grove to` prints where the stack is on stderr, in external mode: `Stack: on main (not here). Run `grove up` to bring it.` `--json` adds `stack_on` and `stack_here`. `grove to <current>` prints the same line and brings the stack only with `--up`.
-- In the PR browser, `enter` now opens the PR review; `n` creates a worktree from the PR, as `enter` used to.
-- `p` opens the PR browser at once on the last list grove fetched, marked `cached · refreshing`, and swaps in the new list when it arrives, keeping the selected PR. If the refresh fails, the saved list stays. Find's PR results use the saved list too.
-- Dashboard rows are one line: agent state (under herdr), cursor, status, alias, branch chip, counts, age, and session and container glyphs. Ages round the way `git log --date=relative` does (`35h`, `13d`, `11mo`), so a row agrees with git. The cursor no longer hides a row's status. As the terminal narrows, columns drop in a fixed order and long aliases shorten in the middle. `v` adds the commit message back; one line is the new default unless you saved a choice.
-- The header shows the sort and your position in the list (`3/12`) instead of the current branch.
-- Sort modes are name, age (last commit), and dirty; `O` reverses. Age replaces recent (last accessed).
-- New list keys: `gg` / `G`, `ctrl+d` / `ctrl+u`, `l` / `h` for the detail panel. The list pages only on `pgup` / `pgdown`, so a bare `u` no longer pages it.
-- Text colors meet 4.5:1 contrast on the selected row and header too, in every theme. The focused detail panel's title says `focused`.
-- New `tui.list_secondary` setting: `branch` (default), `dir`, or `off`.
-- Pins: `m` then a digit pins the selected worktree to that slot, shown in the row's first column; a bare digit switches to it, also with a filter applied. `1`-`9` no longer switch by row position.
-- `space` opens Find: one search over worktrees, actions, and the PRs and issues already loaded, with fuzzy matching and plain-language synonyms (`fork` finds copy worktree). `?` opens it limited to actions; the full key reference is the `keyboard shortcuts` action there.
-- Warnings and errors are kept for the session; search `messages` in Find to read them after their toast is gone.
-- The dashboard footer is shorter: `↑↓ navigate · enter switch · ␣ find · tab detail · / filter · g goto · ? help`.
-- `g` opens a goto strip above the footer: `g` top of list, `p` pull requests, `i` issues, `c` config, `u` upgrade grove. The footer shows `g goto`.
-- A newer grove release now shows as a `⭡0.12.0` badge in the header instead of the footer. `g u` opens the upgrade overlay, and says `grove is up to date` when nothing newer is cached; bare `u` no longer does anything. The update opt-outs hide the badge, but `g u` still reports the cached release.
-- Under herdr the dashboard tracks agents that need you: the header counts blocked and done agents, `o` adds an `attention` sort, `g a` jumps to the next blocked (or done) agent, and agent state refreshes every 3 seconds without a full reload.
-- `-` switches to the previous worktree, as `grove last` does; its row shows `↩`.
-- Below 110 columns the dashboard shows a one-line summary of the selected worktree instead of a cramped detail panel, and `tab` or `l` opens the detail full screen. Under 44 columns a single line asks for more room, and everything is restored when the terminal widens.
-- The New Worktree wizard is now a single form: Branch, Base, and Alias. It never moves or changes size, and its status line says what `enter` will do. A new branch now starts from the configured default branch, not from whatever the main checkout has checked out. An alias already used by another worktree is reported as an error instead of switching to that worktree.
-- Copy worktree (`f`, formerly fork) and Switch branch (`b`) use the New Worktree form. Copy lets you name the new branch, copies uncommitted changes by default instead of moving them, and waits for the changes check before acting. Switch lists only local branches no worktree has checked out.
-- The config editor is a full screen with one section at a time: `[1] general  [2] behavior  [3] plugins  [4] protection`. `ctrl+n` / `ctrl+p` switch sections, and `1`-`4` jump to one when you are not typing in a text field. Every section has the same height. The header counts unsaved changes against the file on disk, so undoing a change no longer asks to save. `?` now types into a config text field instead of opening help.
-- The config editor no longer offers `skip_branch_notice` and `default_branch_action`. The branch form replaced the notice they controlled; the keys still load without error.
-- Updated the terminal UI libraries: bubbletea 2.0.10, lipgloss 2.0.6, bubbles 2.1.1, and glamour v2, which removes the older lipgloss v1 from the build.
-- Building grove from source now requires Go 1.26 or newer (bubbletea 2.0.10 needs it).
 
 ## [0.11.0] - 2026-09-25
 

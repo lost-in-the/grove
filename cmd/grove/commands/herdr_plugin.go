@@ -15,6 +15,7 @@ import (
 	"github.com/lost-in-the/grove/internal/log"
 	"github.com/lost-in-the/grove/internal/mux"
 	"github.com/lost-in-the/grove/internal/state"
+	"github.com/lost-in-the/grove/plugins/docker"
 )
 
 // This file implements the grove side of the herdr plugin shipped in
@@ -414,6 +415,10 @@ func reconcileRemovedWorktree(event *herdrEvent, muxOverride mux.Multiplexer) er
 	}
 	if name == "" {
 		return nil
+	}
+
+	if docker.CoordinatedLifecycle(ctx.Config) {
+		return fmt.Errorf("external worktree removal requires explicit runtime reconciliation; Grove state and reservations retained")
 	}
 
 	// These lines are the only record that survives the removal. They must go

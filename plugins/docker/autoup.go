@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/lost-in-the/grove/internal/config"
@@ -31,7 +32,8 @@ func AutoUp(cfg *config.Config, worktreePath string) (bool, error) {
 	if !plugin.Enabled() {
 		return false, nil
 	}
-	if err := plugin.Up(worktreePath, true); err != nil {
+	plugin.resumeOnly = CoordinatedLifecycle(cfg) && !cfg.AgentMode
+	if err := plugin.UpCheckout(context.Background(), worktreePath, true); err != nil {
 		return false, fmt.Errorf("docker up failed: %w", err)
 	}
 	return true, nil

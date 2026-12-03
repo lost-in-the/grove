@@ -9,6 +9,7 @@ import (
 	"github.com/lost-in-the/grove/internal/cli"
 	"github.com/lost-in-the/grove/internal/exitcode"
 	"github.com/lost-in-the/grove/internal/worktree"
+	"github.com/lost-in-the/grove/plugins/docker"
 )
 
 var renameCmd = &cobra.Command{
@@ -61,6 +62,9 @@ Examples:
 			return fmt.Errorf("both old and new names are required")
 		}
 
+		if docker.CoordinatedLifecycle(ctx.Config) {
+			return fmt.Errorf("rename requires runtime identity migration for agent-enabled projects; no worktree or runtime was changed")
+		}
 		mgr, err := ctx.WorktreeManager()
 		if err != nil {
 			return err

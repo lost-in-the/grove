@@ -26,19 +26,20 @@ var logsCmd = &cobra.Command{
 If no service is specified, shows logs from all services.
 By default, follows log output (like tail -f).
 
-If the worktree has an isolated stack running, the logs come from that
-stack instead.
+With agent stacks enabled, logs use verified running or stopped container IDs
+for this checkout. Unknown ownership refuses shared fallback. Select one service
+when following logs from a stack with multiple configured services.
 
 Examples:
   grove logs           # Show logs from all services
   grove logs web       # Show logs from 'web' service only
   grove logs -f=false  # Show logs without following
   w logs db            # Using alias`,
-	RunE: RequireGroveContext(func(cmd *cobra.Command, args []string, ctx *GroveContext) error {
-		// Resolve the worktree root — slot detection keys on the worktree
-		// directory basename, so cwd must be normalized (running from a
-		// subdirectory would otherwise tail the shared stack).
-		root, err := currentWorktreeRoot(ctx)
+	PersistentPreRun:   func(cmd *cobra.Command, args []string) {},
+	PersistentPostRunE: func(cmd *cobra.Command, args []string) error { return nil },
+	RunE: func(cmd *cobra.Command, args []string) error {
+		// Canonical caller checkout, including subdirectory invocations.
+		cfg, root, err := readOnlyRuntimeContext(cmd.Context())
 		if err != nil {
 			return err
 		}
@@ -51,18 +52,15 @@ Examples:
 
 		// Create docker plugin — auto-detect isolated stacks
 		plugin := docker.New()
-		if docker.HasActiveAgentSlot(ctx.Config, root) {
-			plugin.SetIsolated(true)
-		}
-		if err := plugin.Init(ctx.Config); err != nil {
+		if err := plugin.Init(cfg); err != nil {
 			return fmt.Errorf("failed to initialize docker plugin: %w", err)
 		}
 
 		// Show logs
-		if err := plugin.Logs(root, service, logsFollow); err != nil {
+		if err := plugin.LogsCheckout(cmd.Context(), root, service, logsFollow); err != nil {
 			return fmt.Errorf("failed to show logs: %w", err)
 		}
 
 		return nil
-	}),
+	},
 }

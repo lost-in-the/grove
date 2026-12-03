@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -54,7 +55,9 @@ type Plugin struct {
 	cfg           *config.Config
 	enabled       bool
 	strategy      modeStrategy
+	resumeOnly    bool
 	forceIsolated bool
+	transaction   *lifecycleTransaction
 }
 
 // New creates a new Docker plugin
@@ -87,7 +90,7 @@ func (p *Plugin) Init(cfg *config.Config) error {
 
 	// Select strategy based on mode
 	if cfg != nil && cfg.IsExternalDockerMode() {
-		if p.forceIsolated || isAgentMode(cfg) {
+		if (p.forceIsolated || isAgentMode(cfg)) && buildSlotManager(cfg) != nil {
 			p.strategy = newAgentExternalStrategy(cfg)
 		} else {
 			p.strategy = newExternalStrategy(cfg)
@@ -135,6 +138,14 @@ func (p *Plugin) onPostSwitch(ctx *hooks.Context) error {
 	if p.strategy == nil || switchHooksOff(ctx) {
 		return nil
 	}
+	if CoordinatedLifecycle(p.cfg) {
+		if !confirmSwitchAction(dockerAutoStart(p.cfg, true), ctx, promptStartContainers, true) {
+			return nil
+		}
+		p.resumeOnly = true
+		defer func() { p.resumeOnly = false }()
+		return p.UpCheckout(context.Background(), ctx.WorktreePath, true)
+	}
 	return p.strategy.OnPostSwitch(ctx)
 }
 
@@ -142,6 +153,15 @@ func (p *Plugin) onPostSwitch(ctx *hooks.Context) error {
 func (p *Plugin) onPreSwitch(ctx *hooks.Context) error {
 	if p.strategy == nil || switchHooksOff(ctx) {
 		return nil
+	}
+	if CoordinatedLifecycle(p.cfg) {
+		if !confirmSwitchAction(dockerAutoStop(p.cfg, false), ctx, promptStopContainers, false) {
+			return nil
+		}
+		if ctx.PrevWorktreePath == "" {
+			return fmt.Errorf("auto-stop requires the canonical previous checkout path")
+		}
+		return p.DownCheckout(context.Background(), ctx.PrevWorktreePath)
 	}
 	return p.strategy.OnPreSwitch(ctx)
 }
@@ -163,66 +183,16 @@ func (p *Plugin) onPreRemove(ctx *hooks.Context) error {
 		return nil
 	}
 
-	// Phase 1: env var cleanup runs whenever an external strategy is active.
-	if ext, ok := p.strategy.(*externalStrategy); ok {
-		if err := ext.removeEnvVar(ctx.WorktreePath); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: failed to clean %s from %s: %v\n",
-				ext.ext.EnvVar, ext.ext.EnvFileName(), err)
+	if CoordinatedLifecycle(p.cfg) {
+		if guarded, ok := ctx.Data["docker_coordinated_removal"].(bool); ok && guarded {
+			return nil
 		}
+		return fmt.Errorf("isolated removal requires the coordinated rm/trim/dashboard path; direct pre-remove teardown is refused")
 	}
-
-	// Phase 2: agent slot teardown. Runs whenever the project has agent stacks
-	// configured, even if the active strategy is plain external — covers
-	// `grove rm` from a shell that didn't set GROVE_AGENT_MODE=1, where the
-	// non-agent strategy was selected at plugin init but the worktree being
-	// removed still owns a slot in .slots.json. Without this, the slot would
-	// leak whenever rm was invoked without the env var.
-	agent := p.agentStrategyForTeardown()
-	if agent == nil {
-		return nil
+	if ext, ok := p.strategy.(*externalStrategy); ok {
+		return ext.removeEnvVar(ctx.WorktreePath)
 	}
-	wtName := filepath.Base(ctx.WorktreePath)
-	slot, _ := agent.slots.FindSlot(wtName)
-	if slot == 0 {
-		return nil
-	}
-	fmt.Fprintf(os.Stderr, "Stopping agent stack for '%s'...\n", ctx.Worktree)
-	downErr := agent.Down(ctx.WorktreePath)
-	if downErr == nil {
-		// Down() releases the slot itself on success.
-		return nil
-	}
-	// Down failed — the worktree is being removed regardless, so a leaked slot
-	// would point at nothing. Free it so it can be reused. Surface the original
-	// teardown error to the caller.
-	if relErr := agent.slots.Release(wtName); relErr != nil {
-		fmt.Fprintf(os.Stderr, "warning: failed to release agent slot %d after teardown failure: %v\n", slot, relErr)
-	}
-	return downErr
-}
-
-// agentStrategyForTeardown returns the agent strategy to use for slot
-// teardown during pre-remove. Falls back to constructing a transient agent
-// strategy when the active strategy is plain external but the project has
-// agent stacks configured — necessary so `grove rm` releases slots even when
-// invoked without GROVE_AGENT_MODE=1 set.
-//
-// Returns nil when the project doesn't use agent stacks at all.
-func (p *Plugin) agentStrategyForTeardown() *agentExternalStrategy {
-	if a, ok := p.strategy.(*agentExternalStrategy); ok {
-		return a
-	}
-	if p.cfg == nil {
-		return nil
-	}
-	ext := p.cfg.Plugins.Docker.External
-	if ext == nil || ext.Agent == nil {
-		return nil
-	}
-	if ext.Agent.Enabled == nil || !*ext.Agent.Enabled {
-		return nil
-	}
-	return newAgentExternalStrategy(p.cfg)
+	return nil
 }
 
 // SetIsolated forces the plugin to use the agent external strategy,
@@ -264,32 +234,42 @@ func FindWorktreeSlot(cfg *config.Config, worktreePath string) int {
 func ListActiveSlots(cfg *config.Config) ([]SlotInfo, error) {
 	sm := buildSlotManager(cfg)
 	if sm == nil {
-		return nil, fmt.Errorf("agent stack not configured")
+		return nil, ErrAgentStackNotConfigured
 	}
 	return sm.ListActive()
 }
+
+// ErrAgentStackNotConfigured indicates no isolated stack configuration is available.
+var ErrAgentStackNotConfigured = errors.New("agent stack not configured")
 
 // StackSlotStatus is one resolved agent slot for `grove ps`, reconciling
 // this grove project's own slot records with ground-truth container
 // occupancy discovered across the shared external compose stack (#147).
 type StackSlotStatus struct {
+	URL      string
 	Slot     int
 	Worktree string // this project's worktree name; empty when the slot isn't attributed to this project
 	Project  string // compose project currently holding the slot (may belong to a different grove project)
 	Foreign  bool   // true when Project belongs to a different grove project than this one
-	Running  bool   // true when Project has at least one running container right now; false means held only by stopped/exited containers (or occupancy couldn't be determined and this is a local-only fallback, which is optimistically reported as running)
+	Running  bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
 }
 
 // ListStackSlots returns the resolved state of every occupied agent slot for
 // the shared compose stack, merging this project's local .slots.json against
 // docker container occupancy so callers (`grove ps`) don't misattribute a
 // slot another grove project's namespace actually holds. Docker occupancy is
-// queried best-effort: if it can't be determined (docker unreachable), slots
-// fall back to local records alone, matching pre-#147 behavior.
+// required: unknown or ambiguous occupancy returns an error rather than stale status.
 func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 	sm := buildSlotManager(cfg)
 	if sm == nil {
-		return nil, fmt.Errorf("agent stack not configured")
+		return nil, ErrAgentStackNotConfigured
+	}
+	tx, err := readLifecycle(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if tx.registry.Pending != nil {
+		return nil, fmt.Errorf("pending reconciliation; inspect grove reconcile --json")
 	}
 	local, err := sm.ListActive()
 	if err != nil {
@@ -302,7 +282,10 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 	}
 
 	composePath := resolveComposePath(cfg.Plugins.Docker.External.Path)
-	occupants, _ := stackOccupants(composePath) // best-effort
+	occupants, err := stackOccupants(composePath, cfg.Plugins.Docker.External.Agent.TemplatePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to discover stack occupancy: %w", err)
+	}
 
 	slotNums := make(map[int]struct{}, len(local)+len(occupants))
 	for _, s := range local {
@@ -312,6 +295,11 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 		slotNums[slot] = struct{}{}
 	}
 
+	for _, h := range tx.registry.Holds {
+		if h.Pool == tx.pool {
+			slotNums[h.Slot] = struct{}{}
+		}
+	}
 	result := make([]StackSlotStatus, 0, len(slotNums))
 	for slot := range slotNums {
 		ownProject := AgentComposeProjectName(cfg, slot)
@@ -320,6 +308,12 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 
 		status := StackSlotStatus{Slot: slot}
 		switch {
+		case tx.held(slot, ownProject):
+			status.Foreign = true
+			status.Running = seen && occupant.Running
+			if seen {
+				status.Project = occupant.Project
+			}
 		case seen && occupant.Project != ownProject:
 			// Ground truth says a different grove project's compose stack
 			// holds this slot — trust it over a possibly-stale local record.
@@ -338,13 +332,15 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 				status.Worktree = rec.Worktree
 			}
 		case haveLocal:
-			// No docker ground truth (query failed, or containers aren't up
-			// right now) — fall back to the local record, same as before #147.
+			// Docker confirmed no containers for this local reservation.
 			status.Worktree = rec.Worktree
 			status.Project = ownProject
-			status.Running = true
+			status.Running = false
 		default:
 			continue // occupant slot with neither a local record nor a resolvable owner
+		}
+		if !status.Foreign {
+			status.URL = AgentURL(cfg, slot)
 		}
 		result = append(result, status)
 	}
@@ -359,13 +355,46 @@ func AgentURL(cfg *config.Config, slot int) string {
 	if cfg == nil || cfg.Plugins.Docker.External == nil || cfg.Plugins.Docker.External.Agent == nil {
 		return ""
 	}
+	if namedRouting(cfg) != nil {
+		tx, err := readLifecycle(cfg)
+		if err != nil || tx.registry.Pending != nil {
+			return ""
+		}
+		for _, claim := range tx.registry.Claims {
+			if claim.Ledger != tx.ledger || claim.Project != AgentComposeProjectName(cfg, slot) || claim.Slot != slot {
+				continue
+			}
+			id, err := CheckoutIdentity(context.Background(), cfg, claim.Checkout)
+			if err != nil {
+				return ""
+			}
+			for _, name := range tx.routes.Claims {
+				if name.Checkout == claim.Checkout {
+					return formatNamedAgentURL(cfg.Plugins.Docker.External.Agent.URLPattern, slot, &id)
+				}
+			}
+		}
+		return ""
+	}
 	return formatAgentURL(cfg.Plugins.Docker.External.Agent.URLPattern, slot)
 }
 
 // formatAgentURL substitutes {slot} in a URL pattern. Returns empty string for empty patterns.
 func formatAgentURL(pattern string, slot int) string {
+	return formatNamedAgentURL(pattern, slot, nil)
+}
+
+func formatNamedAgentURL(pattern string, slot int, id *CheckoutIdentityResult) string {
 	if pattern == "" {
 		return ""
+	}
+	for _, token := range []string{"{name}", "{name_prefix}", "{name_suffix}", "{domain}"} {
+		if strings.Contains(pattern, token) && id == nil {
+			return ""
+		}
+	}
+	if id != nil {
+		pattern = strings.NewReplacer("{name}", id.DNS.Label, "{name_prefix}", id.DNS.Prefix, "{name_suffix}", id.DNS.Suffix, "{domain}", id.DNS.Domain).Replace(pattern)
 	}
 	return strings.ReplaceAll(pattern, "{slot}", fmt.Sprintf("%d", slot))
 }
@@ -418,6 +447,12 @@ func (p *Plugin) Up(worktreePath string, detach bool) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
+	if CoordinatedLifecycle(p.cfg) && p.transaction == nil {
+		return p.UpCheckout(context.Background(), worktreePath, detach)
+	}
+	if external, ok := p.strategy.(*externalStrategy); ok {
+		external.transaction = p.transaction
+	}
 	return p.strategy.Up(worktreePath, detach)
 }
 
@@ -425,6 +460,9 @@ func (p *Plugin) Up(worktreePath string, detach bool) error {
 func (p *Plugin) Down(worktreePath string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
+	}
+	if CoordinatedLifecycle(p.cfg) && p.transaction == nil {
+		return p.DownCheckout(context.Background(), worktreePath)
 	}
 	return p.strategy.Down(worktreePath)
 }
@@ -434,7 +472,7 @@ func (p *Plugin) Logs(worktreePath string, service string, follow bool) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
-	return p.strategy.Logs(worktreePath, service, follow)
+	return p.LogsCheckout(context.Background(), worktreePath, service, follow)
 }
 
 // Restart restarts a service
@@ -442,13 +480,20 @@ func (p *Plugin) Restart(worktreePath string, service string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
 	}
-	return p.strategy.Restart(worktreePath, service)
+	var services []string
+	if service != "" {
+		services = []string{service}
+	}
+	return p.RestartCheckout(context.Background(), worktreePath, services)
 }
 
 // Run executes a command in a fresh ephemeral container for a worktree
 func (p *Plugin) Run(worktreePath string, service string, command string) error {
 	if p.strategy == nil {
 		return fmt.Errorf("docker plugin not initialized")
+	}
+	if CoordinatedLifecycle(p.cfg) {
+		return fmt.Errorf("ephemeral Compose run is not coordinated for agent-enabled projects; use a verified running-container exec hook or checkout runtime adapter")
 	}
 	// `grove test` runs a trusted, config-defined command with no hook vars.
 	return p.strategy.Run(worktreePath, service, command, nil)

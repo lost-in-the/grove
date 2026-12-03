@@ -11,6 +11,14 @@ const dockerModeExternal = "external"
 
 // Validate checks if the configuration is valid
 func Validate(cfg *Config) error {
+	if ext := cfg.Plugins.Docker.External; ext != nil && ext.Agent != nil && ext.Agent.NamedRouting != nil {
+		if err := ValidateRoutingDomain(ext.Agent.NamedRouting.BaseDomain); err != nil {
+			return err
+		}
+		if cfg.Plugins.Docker.Mode != dockerModeExternal || ext.Agent.Enabled != nil && !*ext.Agent.Enabled || ext.Agent.TemplatePath == "" {
+			return fmt.Errorf("named routing requires enabled external agent stacks with a template")
+		}
+	}
 	if cfg.DefaultBranch == "" {
 		return fmt.Errorf("default_base_branch cannot be empty")
 	}
@@ -92,6 +100,25 @@ func Validate(cfg *Config) error {
 		return err
 	}
 
+	return nil
+}
+
+// ValidateRoutingDomain accepts canonical ASCII DNS names, not URLs or host:port.
+func ValidateRoutingDomain(domain string) error {
+	bad := func() error { return fmt.Errorf("named_routing.base_domain must be a canonical lowercase DNS domain") }
+	if len(domain) > 253 || !strings.Contains(domain, ".") {
+		return bad()
+	}
+	for _, label := range strings.Split(domain, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return bad()
+		}
+		for _, c := range label {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return bad()
+			}
+		}
+	}
 	return nil
 }
 

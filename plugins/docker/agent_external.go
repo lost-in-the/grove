@@ -20,10 +20,15 @@ import (
 // agentExternalStrategy implements the docker mode for agent worktrees that run
 // independent stacks (not sharing the main compose services).
 type agentExternalStrategy struct {
-	cfg   *config.Config
-	ext   *config.ExternalComposeConfig
-	agent *config.AgentStackConfig
-	slots *SlotManager
+	routing          *CheckoutIdentityResult
+	cfg              *config.Config
+	ext              *config.ExternalComposeConfig
+	agent            *config.AgentStackConfig
+	slots            *SlotManager
+	lifecyclePath    string
+	lifecycleSlot    int
+	transaction      *lifecycleTransaction
+	lifecycleContext context.Context
 }
 
 func newAgentExternalStrategy(cfg *config.Config) *agentExternalStrategy {
@@ -121,6 +126,9 @@ func (s *agentExternalStrategy) OnPostCreate(_ *hooks.Context) error {
 
 // Up starts a persistent agent stack for the worktree (full stack mode).
 func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
+	if namedRouting(s.cfg) != nil && (s.transaction == nil || s.routing == nil) {
+		return fmt.Errorf("named routing requires coordinated checkout startup")
+	}
 	wtName := filepath.Base(worktreePath)
 	composePath := s.composePath()
 
@@ -128,19 +136,35 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	// grove project's own .slots.json — a slot this project has never heard
 	// of can already be running under a different grove project's compose
 	// namespace if [plugins.docker.external].path is shared between them
-	// (#147). Best-effort: an unreachable docker daemon degrades to the old
-	// file-only behavior rather than blocking `grove up`.
+	// (#147). Unknown occupancy must block allocation.
 	// Excludes foreign slots whether their containers are running or merely
 	// stopped-but-not-removed — a pinned container_name conflicts with a new
 	// `docker compose up` either way (see stackOccupants/foreignOccupants).
-	occupants, _ := stackOccupants(composePath)
+	occupants, err := stackOccupants(composePath, s.agent.TemplatePath)
+	if err != nil {
+		return fmt.Errorf("failed to discover stack occupancy: %w", err)
+	}
 	foreign := foreignOccupants(occupants, s.cfg.ProjectName)
 	excluded := make(map[int]bool, len(foreign))
 	for slot := range foreign {
 		excluded[slot] = true
 	}
 
-	slot, err := s.slots.AllocateExcluding(wtName, excluded)
+	var slot int
+	if s.lifecyclePath != "" {
+		for occupied := range occupants {
+			if occupied != s.lifecycleSlot {
+				excluded[occupied] = true
+			}
+		}
+		if s.transaction != nil {
+			slot, err = s.transaction.allocate(s.lifecyclePath, excluded)
+		} else {
+			slot, err = s.slots.allocateCheckout(s.lifecyclePath, excluded)
+		}
+	} else {
+		slot, err = s.slots.AllocateExcluding(wtName, excluded)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to allocate agent slot: %w", err)
 	}
@@ -155,7 +179,7 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	// Check that the required external Docker network exists (if configured)
 	if s.agent.Network != "" {
 		if err := checkDockerNetwork(s.agent.Network); err != nil {
-			_ = s.slots.Release(wtName)
+			_ = s.releaseStartupSlot(wtName, slot)
 			return err
 		}
 	}
@@ -183,16 +207,23 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 	cmd := agentComposeCommand(composePath, templatePaths, projectName, env, args...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = stderrScan
-	if err := cmd.Run(); err != nil {
+	run := cmd.Run
+	if s.transaction != nil {
+		run = func() error { return s.transaction.run(s.lifecycleContext, cmd) }
+	}
+	if err := run(); err != nil {
 		stderrScan.Flush()
 		if holder, ok := s.foreignSlotHolder(composePath, slot, projectName); ok {
+			if s.lifecyclePath != "" {
+				return fmt.Errorf("slot %d is held by compose project %q; reservation retained, reconcile ownership before retry: %w", slot, holder, err)
+			}
 			// The pre-allocation occupancy check missed this — most likely a
 			// race where the other grove project started its stack in the
 			// gap between our check and `docker compose up`. Release so a
 			// retry picks a different slot instead of failing the same way
 			// forever (#147). This specific cause wins over the generic
 			// unset-variable enrichment below.
-			_ = s.slots.Release(wtName)
+			_ = s.releaseStartupSlot(wtName, slot)
 			return fmt.Errorf("slot %d is already in use by compose project %q — "+
 				"another grove project mounting this shared stack holds it; "+
 				"run 'grove up' again to retry with a different slot: %w", slot, holder, err)
@@ -202,7 +233,9 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 
 	fmt.Fprintf(os.Stderr, "Agent stack started (slot %d)\n", slot)
 	if s.agent.URLPattern != "" {
-		fmt.Fprintf(os.Stderr, "Available at: %s\n", formatAgentURL(s.agent.URLPattern, slot))
+		if url := formatNamedAgentURL(s.agent.URLPattern, slot, s.routing); url != "" {
+			fmt.Fprintf(os.Stderr, "Available at: %s\n", url)
+		}
 	}
 
 	return nil
@@ -210,6 +243,9 @@ func (s *agentExternalStrategy) Up(worktreePath string, detach bool) error {
 
 // Down stops and removes a persistent agent stack.
 func (s *agentExternalStrategy) Down(worktreePath string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	wtName := filepath.Base(worktreePath)
 
 	slot, err := s.slots.FindSlot(wtName)
@@ -266,6 +302,9 @@ func (s *agentExternalStrategy) agentContext(worktreePath string) agentCtx {
 
 // Run executes a command in an ephemeral container using the agent compose project.
 func (s *agentExternalStrategy) Run(worktreePath string, service string, command string, hookEnv []string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	env := ac.env
@@ -283,6 +322,9 @@ func (s *agentExternalStrategy) Run(worktreePath string, service string, command
 
 // Exec runs a command in an already-running agent container.
 func (s *agentExternalStrategy) Exec(worktreePath string, service string, command string, hookEnv []string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	env := ac.env
@@ -323,6 +365,9 @@ func (s *agentExternalStrategy) Logs(worktreePath string, service string, follow
 
 // Restart restarts agent containers.
 func (s *agentExternalStrategy) Restart(worktreePath string, service string) error {
+	if namedRouting(s.cfg) != nil {
+		return fmt.Errorf("named routing requires coordinated checkout lifecycle operations")
+	}
 	ac := s.agentContext(worktreePath)
 
 	args := []string{"restart"}
@@ -351,7 +396,7 @@ func (s *agentExternalStrategy) composeProjectName(slot int) string {
 // ownProjectName; ok=false covers both "not a conflict" and "occupancy
 // couldn't be determined" so callers fall back to the original error.
 func (s *agentExternalStrategy) foreignSlotHolder(composePath string, slot int, ownProjectName string) (string, bool) {
-	occupants, err := stackOccupants(composePath)
+	occupants, err := stackOccupants(composePath, s.agent.TemplatePath)
 	if err != nil {
 		return "", false
 	}
@@ -403,6 +448,9 @@ func (s *agentExternalStrategy) resolveTemplatePaths() []string {
 func (s *agentExternalStrategy) agentEnv(worktreePath string, slot int) []string {
 	env := []string{
 		s.ext.EnvVar + "=" + worktreePath,
+	}
+	if s.routing != nil {
+		env = append(env, s.routing.env()...)
 	}
 	if slot > 0 {
 		env = append(env, fmt.Sprintf("AGENT_SLOT=%d", slot))
@@ -480,9 +528,7 @@ func agentComposeCommand(composePath string, templateFiles []string, projectName
 
 	cmd := exec.Command("docker", cmdArgs...)
 	cmd.Dir = composePath
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = routingComposeEnvironment(env)
 	return cmd
 }
 
@@ -567,4 +613,12 @@ func linuxMemoryGB() float64 {
 		return float64(kb) / (1024 * 1024)
 	}
 	return 0
+}
+
+func (s *agentExternalStrategy) releaseStartupSlot(name string, slot int) error {
+	if s.lifecyclePath != "" {
+		// Keep exact identity across failed startup; down can release it safely.
+		return nil
+	}
+	return s.slots.Release(name)
 }

@@ -252,8 +252,6 @@ func composeCommand(dir string, envFile string, env []string, args ...string) *e
 	cmdArgs = append(cmdArgs, args...)
 	cmd := exec.Command("docker", cmdArgs...)
 	cmd.Dir = dir
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = routingComposeEnvironment(env)
 	return cmd
 }

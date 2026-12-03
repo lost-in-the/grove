@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,8 +16,10 @@ import (
 // externalStrategy implements the docker mode for projects whose services are defined
 // in an external, shared docker-compose setup (e.g., a central shared-infra directory).
 type externalStrategy struct {
-	cfg *config.Config
-	ext *config.ExternalComposeConfig
+	routing     *CheckoutIdentityResult
+	cfg         *config.Config
+	ext         *config.ExternalComposeConfig
+	transaction *lifecycleTransaction
 }
 
 func newExternalStrategy(cfg *config.Config) *externalStrategy {
@@ -65,6 +68,9 @@ func (s *externalStrategy) OnPostCreate(_ *hooks.Context) error {
 }
 
 func (s *externalStrategy) Up(worktreePath string, detach bool) error {
+	if namedRouting(s.cfg) != nil && (s.transaction == nil || s.routing == nil) {
+		return fmt.Errorf("named shared startup requires coordinated main checkout identity")
+	}
 	// Persist so manual docker compose commands also resolve to this worktree
 	if err := s.persistEnvVar(worktreePath); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to persist %s to %s: %v\n", s.ext.EnvVar, s.ext.EnvFileName(), err)
@@ -80,7 +86,11 @@ func (s *externalStrategy) Up(worktreePath string, detach bool) error {
 	cmd := composeCommand(s.composePath(), s.ext.EnvFileName(), s.envForWorktree(worktreePath), args...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	cmdErr := cmd.Run()
+	run := cmd.Run
+	if s.transaction != nil {
+		run = func() error { return s.transaction.run(context.Background(), cmd) }
+	}
+	cmdErr := run()
 	if cmdErr == nil {
 		return nil
 	}
@@ -318,7 +328,11 @@ func (s *externalStrategy) removeEnvVar(worktreePath string) error {
 // The value is the relative path from the compose directory (e.g., "./myapp-feature-x").
 func (s *externalStrategy) envForWorktree(worktreePath string) []string {
 	rel := s.relativeWorktreePath(worktreePath)
-	return []string{s.ext.EnvVar + "=" + rel}
+	env := []string{s.ext.EnvVar + "=" + rel}
+	if s.routing != nil {
+		env = append(env, s.routing.env()...)
+	}
+	return env
 }
 
 // relativeWorktreePath converts an absolute worktree path to a relative path from

@@ -101,6 +101,9 @@ func externalStatuses(s *externalStrategy, paths []string) map[string]plugins.St
 	for _, path := range paths {
 		if slot := agentSlotFor(s.cfg, path); slot > 0 {
 			result[path] = agentEntry(slot, s.ext.Agent)
+			if namedRouting(s.cfg) != nil {
+				result[path] = agentEntryFor(s.cfg, slot)
+			}
 			continue
 		}
 		if path != onPath {
@@ -113,7 +116,23 @@ func externalStatuses(s *externalStrategy, paths []string) map[string]plugins.St
 		// Probe once for the whole stack. statusTimeout (not probeTimeout)
 		// keeps grove ls within the <500ms budget.
 		if !probed {
-			statuses, err := probeHealth(composePath, s.ext.EnvFileName(), nil, statusTimeout)
+			var env []string
+			var identityErr error
+			if namedRouting(s.cfg) != nil {
+				id, err := CheckoutIdentity(context.Background(), s.cfg, path)
+				identityErr = err
+				if err == nil && !id.Checkout.IsMain {
+					identityErr = fmt.Errorf("named shared stack is not on main")
+				}
+				if identityErr == nil {
+					env = id.env()
+				}
+			}
+			var statuses []ServiceStatus
+			err := identityErr
+			if err == nil {
+				statuses, err = probeHealth(composePath, s.ext.EnvFileName(), env, statusTimeout)
+			}
 			verdict = classifyStack(statuses, err, s.ext.Services, s.ext.NonBlockingServices)
 			probed = true
 		}
@@ -150,6 +169,14 @@ func agentSlotFor(cfg *config.Config, path string) int {
 		return 0
 	}
 	return FindWorktreeSlot(cfg, path)
+}
+
+func agentEntryFor(cfg *config.Config, slot int) plugins.StatusEntry {
+	entry := agentEntry(slot, nil)
+	if url := AgentURL(cfg, slot); url != "" {
+		entry.Detail += " at " + url
+	}
+	return entry
 }
 
 func agentEntry(slot int, agent *config.AgentStackConfig) plugins.StatusEntry {
@@ -216,6 +243,9 @@ func agentStatuses(s *agentExternalStrategy, paths []string) map[string]plugins.
 		}
 
 		result[path] = agentEntry(slot, s.agent)
+		if namedRouting(s.cfg) != nil {
+			result[path] = agentEntryFor(s.cfg, slot)
+		}
 	}
 
 	return result

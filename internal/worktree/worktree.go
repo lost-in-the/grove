@@ -1,9 +1,11 @@
 package worktree
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -452,6 +454,27 @@ func (m *Manager) ListNames() ([]string, error) {
 	return names, nil
 }
 
+// CheckRemovalTarget verifies identity and protections before runtime teardown.
+func (m *Manager) CheckRemovalTarget(name, expectedPath string) error {
+	tree, err := m.Find(name)
+	if err != nil {
+		return err
+	}
+	if tree == nil {
+		return fmt.Errorf("worktree not found")
+	}
+	if filepath.Clean(tree.Path) != filepath.Clean(expectedPath) {
+		return fmt.Errorf("worktree identity changed before removal")
+	}
+	if tree.IsMain {
+		return fmt.Errorf("cannot remove main worktree")
+	}
+	if tree.IsLocked || (!tree.IsPrunable && m.isLockedOnDisk(tree.Path)) {
+		return fmt.Errorf("worktree is locked; unlock it before removal")
+	}
+	return nil
+}
+
 // Remove removes a worktree.
 //
 // The name is resolved with Find, so it accepts exactly the same identifiers
@@ -468,6 +491,25 @@ func (m *Manager) ListNames() ([]string, error) {
 // the lock is deliberate protection that must be cleared with `git worktree
 // unlock` first.
 func (m *Manager) Remove(name string, force bool) error {
+	return m.RemoveWithRunner(name, force, "", nil)
+}
+
+// RemoveWithRunner preserves removal guards while allowing the caller to hold a
+// lifecycle lock in every mutating Git child. expectedPath prevents name retargeting.
+func (m *Manager) RemoveWithRunner(name string, force bool, expectedPath string, run func(*exec.Cmd) error) error {
+	gitOutput := func(args []string) ([]byte, error) {
+		if run == nil {
+			return cmdexec.CombinedOutput(context.TODO(), "git", args, m.repoRoot, cmdexec.GitLocal)
+		}
+		cmd := exec.Command("git", args...)
+		cmd.Dir = m.repoRoot
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		err := run(cmd)
+		return out.Bytes(), err
+	}
+
 	if name == "" {
 		return fmt.Errorf("worktree name cannot be empty")
 	}
@@ -483,6 +525,10 @@ func (m *Manager) Remove(name string, force bool) error {
 		return fmt.Errorf("worktree '%s' not found", name)
 	}
 
+	if expectedPath != "" && filepath.Clean(targetTree.Path) != filepath.Clean(expectedPath) {
+		return fmt.Errorf("worktree identity changed before removal")
+	}
+
 	// Defense in depth: refuse to remove the main worktree. Callers (rm/clean/TUI)
 	// already filter this out, but our os.RemoveAll fallback below would happily
 	// wipe the main checkout if a future caller forgot the guard.
@@ -492,7 +538,7 @@ func (m *Manager) Remove(name string, force bool) error {
 
 	// If the worktree is prunable (directory missing), use git worktree prune
 	if targetTree.IsPrunable {
-		output, err := cmdexec.CombinedOutput(context.TODO(), "git", []string{"worktree", "prune"}, m.repoRoot, cmdexec.GitLocal)
+		output, err := gitOutput([]string{"worktree", "prune"})
 		if err != nil {
 			return fmt.Errorf("failed to prune stale worktree: %s: %w", string(output), err)
 		}
@@ -511,7 +557,7 @@ func (m *Manager) Remove(name string, force bool) error {
 
 	// Plain removal first. Git refuses a dirty or otherwise-risky tree here;
 	// surface that instead of escalating.
-	output, err := cmdexec.CombinedOutput(context.TODO(), "git", []string{"worktree", "remove", targetTree.Path}, m.repoRoot, cmdexec.GitLocal)
+	output, err := gitOutput([]string{"worktree", "remove", targetTree.Path})
 	if err == nil {
 		return nil
 	}
@@ -525,7 +571,7 @@ func (m *Manager) Remove(name string, force bool) error {
 		// permanently unremovable through `grove clean`, which has no --force
 		// flag and would re-fire pre-remove hooks on every failed run.
 		if dirty, derr := m.GetDirtyFiles(targetTree.Path); derr == nil && dirty == "" {
-			forceOutput, forceErr := cmdexec.CombinedOutput(context.TODO(), "git", []string{"worktree", "remove", "--force", targetTree.Path}, m.repoRoot, cmdexec.GitLocal)
+			forceOutput, forceErr := gitOutput([]string{"worktree", "remove", "--force", targetTree.Path})
 			if forceErr == nil {
 				return nil
 			}
@@ -535,7 +581,7 @@ func (m *Manager) Remove(name string, force bool) error {
 	}
 
 	// force: let git's own --force try next.
-	forceOutput, forceErr := cmdexec.CombinedOutput(context.TODO(), "git", []string{"worktree", "remove", "--force", targetTree.Path}, m.repoRoot, cmdexec.GitLocal)
+	forceOutput, forceErr := gitOutput([]string{"worktree", "remove", "--force", targetTree.Path})
 	if forceErr == nil {
 		return nil
 	}
@@ -547,7 +593,7 @@ func (m *Manager) Remove(name string, force bool) error {
 	if rmErr := os.RemoveAll(targetTree.Path); rmErr != nil {
 		return fmt.Errorf("failed to remove worktree: %s: %w", string(forceOutput), forceErr)
 	}
-	if pruneOutput, pruneErr := cmdexec.CombinedOutput(context.TODO(), "git", []string{"worktree", "prune"}, m.repoRoot, cmdexec.GitLocal); pruneErr != nil {
+	if pruneOutput, pruneErr := gitOutput([]string{"worktree", "prune"}); pruneErr != nil {
 		return fmt.Errorf("removed worktree directory but failed to prune git metadata: %s: %w", string(pruneOutput), pruneErr)
 	}
 

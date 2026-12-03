@@ -2,10 +2,12 @@ package tui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -231,6 +233,9 @@ func deleteWorktreeCmd(mgr *worktree.Manager, stateMgr *state.Manager, cfg *conf
 			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: fmt.Errorf("worktree %q not found", name)}
 		}
 		wtPath := wt.Path
+		if err := mgr.CheckRemovalTarget(name, wtPath); err != nil {
+			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: err}
+		}
 
 		// Fire the config-file (hooks.toml) and plugin pre-remove hooks. The
 		// plugin hook (docker agent-slot teardown + env cleanup) was skipped by
@@ -239,17 +244,16 @@ func deleteWorktreeCmd(mgr *worktree.Manager, stateMgr *state.Manager, cfg *conf
 		//
 		// A required (on_failure="fail") hooks.toml action failing aborts the
 		// delete before the worktree is touched — same B7 guarantee as `grove
-		// rm` (removeWorktreeWithHooks); plugin hook failures stay warn-only
-		// on both paths.
+		// rm` (removeWorktreeWithHooks). Plugin hook failures also retain the tree.
 		if err := runPreRemoveHooks(projectRoot, projectName, name, wt); err != nil {
 			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: err}
 		}
-		pluginCtx := &hooks.Context{Worktree: name, Config: cfg, WorktreePath: wtPath, MainPath: projectRoot}
+		pluginCtx := &hooks.Context{Worktree: name, Config: cfg, WorktreePath: wtPath, MainPath: projectRoot, Data: map[string]interface{}{"docker_coordinated_removal": true}}
 		// The docker plugin's teardown streams `docker compose down` and slot
 		// messages to os.Stderr; capture them so they don't corrupt the alt
 		// screen (they're logged, not user-facing during a dashboard delete).
 		if out, err := captureStdio(func() error { return hooks.Fire(hooks.EventPreRemove, pluginCtx) }); err != nil {
-			tuilog.Printf("warning: plugin pre-remove hook failed for %q: %v (output: %s)", name, err, out)
+			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: fmt.Errorf("pre-remove plugin hook failed; worktree retained: %w (output: %s)", err, out)}
 		} else if strings.TrimSpace(out) != "" {
 			tuilog.Printf("plugin pre-remove output for %q: %s", name, out)
 		}
@@ -258,8 +262,12 @@ func deleteWorktreeCmd(mgr *worktree.Manager, stateMgr *state.Manager, cfg *conf
 		// confirmed the delete. A git-locked worktree is still refused by Remove.
 		// Kill the tmux session only after removal succeeds — killing it first
 		// (as before) lost the session even when removal failed.
-		if err := mgr.Remove(name, true); err != nil {
-			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: err}
+		if out, err := captureStdio(func() error {
+			return docker.RemoveCheckout(context.Background(), cfg, wtPath, func(run func(*exec.Cmd) error) error { return mgr.RemoveWithRunner(name, true, wtPath, run) })
+		}); err != nil {
+			return worktreeDeletedMsg{name: name, deleteBranch: deleteBranch, err: fmt.Errorf("coordinated removal failed: %w (output: %s)", err, out)}
+		} else if strings.TrimSpace(out) != "" {
+			tuilog.Printf("coordinated removal output for %q: %s", name, out)
 		}
 
 		killTmuxSessionForWorktree(cfg, projectName, name, wtPath)

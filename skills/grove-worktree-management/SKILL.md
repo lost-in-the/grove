@@ -32,6 +32,17 @@ their install method) rather than guessing at newer syntax. When `grove --check-
 reports a newer release, relay that to the user — agent mode (`GROVE_AGENT_MODE=1`) suppresses
 the passive update notice, so `--check-update` is how you surface it.
 
+## Runtime resolution (v0.12.0+)
+
+Do not assume an older release has this command. First check
+`grove capabilities --json` (or `grove resolve --help`); use it only if that build provides it.
+`grove resolve --json --service app` is read-only and emits schema version 1.
+Execute only when `state` is `running`, using `runtime.container_id`.
+`stopped`, `missing`, `ambiguous`, and `unknown` are not executable states.
+Errors are JSON on stderr with a nonzero exit. This snapshot does not lock
+the runtime; no shell exports or generated shell snippets are needed.
+See [the command contract](https://github.com/lost-in-the/grove/blob/main/docs/COMMAND_SPECIFICATIONS.md#grove-resolve).
+
 ## Agent Mode Setup
 
 Before any grove command:

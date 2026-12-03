@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -45,6 +46,15 @@ func (p *Plugin) composeHandler(action *hooks.HookAction, ctx *hooks.ExecutionCo
 		mode = "run"
 	}
 
+	if CoordinatedLifecycle(p.cfg) {
+		if mode != "exec" {
+			return fmt.Errorf("docker:compose mode=%s is not coordinated for agent-enabled projects; use mode=exec with a running checkout service", mode)
+		}
+		if ctx.NewPath == "" {
+			return fmt.Errorf("docker:compose exec requires an explicit checkout path")
+		}
+		return p.execCheckout(context.Background(), ctx.NewPath, service, command, hookEnv)
+	}
 	w := ctx.Out()
 
 	switch mode {

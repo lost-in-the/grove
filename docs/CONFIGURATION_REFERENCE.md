@@ -495,6 +495,11 @@ enabled = true                     # bool
 # Default: 5
 max_slots = 5                      # int
 
+# Optional shared slot pool identity. Default: canonical external.path.
+# Use the same existing directory across projects sharing slot-indexed resources.
+# Relative paths resolve against the main project root; symlinks are canonicalized.
+# pool_path = "../shared-pool"       # string
+
 # Service names in the agent template compose file.
 # Required when enabled = true.
 services = ["web", "worker"]       # string array (required when enabled)
@@ -534,6 +539,22 @@ network = "shared"                 # string
 # Default: false
 export_git_metadata = false        # bool
 ```
+
+Optional unreleased named routing is explicitly enabled by a nested table:
+
+```toml
+[plugins.docker.external.agent.named_routing]
+base_domain = "example.test"
+```
+
+The canonical lowercase ASCII base domain is authoritative, not inherited from an
+application environment variable. Linked short aliases produce `label.example.test`;
+shared main keeps `example.test`, and named isolated main refuses. Agent `url_pattern`
+may use `{domain}`, `{name}`, `{name_prefix}` or `{name_suffix}` in addition to `{slot}`.
+Templates receive `GROVE_CHECKOUT_DOMAIN` and the corresponding identity/affix exports.
+Use `grove identity --json` before host TLS preparation. Separate version 1 routing
+claims require named-capable participants; slot registry 1/2 remains compatible with
+older binaries, which do not enforce names. See [named routing](CHECKOUT_NAMED_ROUTING.md).
 
 **Template variable contract.** `template_path` and `template_overlays` are plain
 `docker compose` files — variables inside them (`${FOO}`) are interpolated by `docker

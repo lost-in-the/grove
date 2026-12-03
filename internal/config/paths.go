@@ -30,6 +30,13 @@ func resolveProjectPaths(cfg *Config, projectRoot string) error {
 	// non-tilde values stay as written (the docker plugin joins them against the
 	// compose directory at exec time, which is the documented contract).
 	if ext.Agent != nil {
+		if ext.Agent.PoolPath != "" {
+			resolved, err := expandConfigPath(ext.Agent.PoolPath, projectRoot)
+			if err != nil {
+				return fmt.Errorf("agent.pool_path: %w", err)
+			}
+			ext.Agent.PoolPath = resolved
+		}
 		if ext.Agent.TemplatePath != "" {
 			expanded, err := expandTildePath(ext.Agent.TemplatePath)
 			if err != nil {

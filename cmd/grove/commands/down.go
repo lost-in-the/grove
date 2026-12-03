@@ -34,11 +34,13 @@ var downCmd = &cobra.Command{
 Local mode: looks for a docker-compose.yml file in the current directory
 and stops all services defined in it.
 
-External mode: stops the one shared stack, whichever worktree it is on. When
-that is not here, grove says so before stopping it.
+External mode without isolated-stack configuration stops the shared stack.
+With isolated stacks configured, teardown requires verified checkout ownership;
+it never falls through to stopping the shared stack.
 
 If the worktree has an isolated stack running (started with grove up --isolated),
-it is automatically detected and torn down instead.
+it is automatically detected and torn down instead. Repeated teardown is a no-op;
+stopped isolated intent is retained for the next grove up.
 
 Examples:
   grove down   # Stop the stack
@@ -49,6 +51,9 @@ Examples:
 		// Resolve the worktree root — slot detection keys on the worktree
 		// directory basename, so cwd must be normalized (running from a
 		// subdirectory would otherwise target the shared stack).
+		if err := ctx.RequireConfig("stop a stack"); err != nil {
+			return err
+		}
 		root, err := currentWorktreeRoot(ctx)
 		if err != nil {
 			return err
@@ -56,27 +61,24 @@ Examples:
 
 		// Create docker plugin — auto-detect isolated stacks
 		plugin := docker.New()
-		isolated := docker.HasActiveAgentSlot(ctx.Config, root)
-		if isolated {
-			plugin.SetIsolated(true)
-		}
 		if err := plugin.Init(ctx.Config); err != nil {
 			return fmt.Errorf("failed to initialize docker plugin: %w", err)
 		}
 
 		// Stop containers — no spinner: docker compose writes its own progress
 		stderr := cli.NewStderr()
-		if !isolated {
-			configured, configuredOK := docker.ConfiguredWorktreePath(ctx.Config)
-			mgr, mgrErr := ctx.WorktreeManager()
-			if mgrErr == nil {
-				if notice := sharedStackDownNotice(usesSharedExternalStack(ctx.Config), configured, configuredOK, root, mgr.DisplayNameForPath); notice != "" {
+		ext := ctx.Config.Plugins.Docker.External
+		isolatedCapable := ext != nil && ext.Agent != nil && ext.Agent.Enabled != nil && *ext.Agent.Enabled
+		if !isolatedCapable {
+			configured, ok := docker.ConfiguredWorktreePath(ctx.Config)
+			if mgr, err := ctx.WorktreeManager(); err == nil {
+				if notice := sharedStackDownNotice(usesSharedExternalStack(ctx.Config), configured, ok, root, mgr.DisplayNameForPath); notice != "" {
 					cli.Warning(stderr, "%s", notice)
 				}
 			}
 		}
 		cli.Step(stderr, "Stopping the stack...")
-		if err := plugin.Down(root); err != nil {
+		if err := plugin.DownCheckout(cmd.Context(), root); err != nil {
 			return fmt.Errorf("failed to stop the stack: %w", err)
 		}
 

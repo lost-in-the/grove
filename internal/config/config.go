@@ -188,9 +188,11 @@ func (e *ExternalComposeConfig) MountDestPath() string {
 
 // AgentStackConfig configures agent stack support for external compose mode.
 type AgentStackConfig struct {
-	Enabled  *bool    `toml:"enabled"`
-	MaxSlots int      `toml:"max_slots"`
-	Services []string `toml:"services"`
+	NamedRouting *NamedRoutingConfig `toml:"named_routing" json:",omitempty"`
+	PoolPath     string              `toml:"pool_path"` // Shared resource-pool directory; defaults to external.path.
+	Enabled      *bool               `toml:"enabled"`
+	MaxSlots     int                 `toml:"max_slots"`
+	Services     []string            `toml:"services"`
 	// TemplatePath is the base compose file for an agent stack. Required.
 	TemplatePath string `toml:"template_path"`
 	// TemplateOverlays are additional compose files merged on top of TemplatePath
@@ -205,6 +207,11 @@ type AgentStackConfig struct {
 	// plugins/docker/agent_external.go). Off by default — it's an extra `git`
 	// invocation per slot start that not every project wants.
 	ExportGitMetadata *bool `toml:"export_git_metadata"`
+}
+
+// NamedRoutingConfig explicitly enables checkout-derived domains and cooperative name claims.
+type NamedRoutingConfig struct {
+	BaseDomain string `toml:"base_domain"`
 }
 
 // GetConfigPaths returns the paths to check for config files
@@ -516,6 +523,10 @@ func mergeExternalComposeConfig(result **ExternalComposeConfig, override *Extern
 			exportGitMetadata := *agent.ExportGitMetadata
 			agent.ExportGitMetadata = &exportGitMetadata
 		}
+		if agent.NamedRouting != nil {
+			named := *agent.NamedRouting
+			agent.NamedRouting = &named
+		}
 		merged.Agent = &agent
 	}
 
@@ -545,6 +556,9 @@ func mergeAgentStackConfig(base, override *AgentStackConfig) *AgentStackConfig {
 	if len(override.Services) > 0 {
 		merged.Services = override.Services
 	}
+	if override.PoolPath != "" {
+		merged.PoolPath = override.PoolPath
+	}
 	if override.TemplatePath != "" {
 		merged.TemplatePath = override.TemplatePath
 	}
@@ -559,6 +573,9 @@ func mergeAgentStackConfig(base, override *AgentStackConfig) *AgentStackConfig {
 	}
 	if override.ExportGitMetadata != nil {
 		merged.ExportGitMetadata = override.ExportGitMetadata
+	}
+	if override.NamedRouting != nil {
+		merged.NamedRouting = override.NamedRouting
 	}
 	return &merged
 }

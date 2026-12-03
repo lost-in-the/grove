@@ -225,6 +225,9 @@ Examples:
 
 		_, _ = fmt.Fprintln(w)
 		cli.Info(w, "Cleanup complete: %d removed, %d failed", removed, failed)
+		if failed > 0 {
+			return fmt.Errorf("%d worktree removals failed; retained worktrees require inspection", failed)
+		}
 
 		// Handle branch deletion
 		if len(removedBranches) > 0 && !cleanKeepBranches {

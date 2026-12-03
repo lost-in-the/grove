@@ -26,6 +26,36 @@ Reference for AI agents helping users install, configure, or use Grove. Develope
 ---
 
 
+## Unreleased checkout-runtime preflight
+
+For builds containing the offline `capabilities` endpoint, use
+`grove capabilities --json` before the coordinated runtime workflow. It requires
+no shell exports, project, daemon or configuration. Validate required schema,
+contract values and field types as specified in the
+[capability contract](RUNTIME_CAPABILITIES.md); tolerate unrelated additive fields.
+This unreleased topology-aware reconciliation requires schema2; clients requiring
+the earlier schema1 must stop until explicitly updated and validated.
+A missing command or failed/incompatible response stops the workflow without
+help/semver guessing, binary substitution, shared fallback or automatic startup.
+Installed-skill publication remains release-gated; no released floor is asserted.
+
+After preflight, first allocate with `grove up --isolated`; later plain `up` resumes
+verified ownership/intent. Use `grove down`, `grove ps --json`, and
+`grove logs <service> --follow=false`. Resolve the caller with
+`grove resolve --json --service <service>` and execute only running immutable
+container IDs. Capability support does not clear invalid registrations, pending
+recovery or uncertain ownership. Explicit reconciliation may upgrade registry state;
+all cooperating clients sharing that home need v2 support first. Template choices
+control database and other resource sharing. See
+[entrypoint boundaries](VERIFIED_RUNTIME_OPERATIONS.md) and
+[metadata reconciliation](RUNTIME_RECONCILIATION.md).
+
+Opt-in [checkout named routing](CHECKOUT_NAMED_ROUTING.md) adds `grove identity --json`
+for host TLS preparation and authoritative `GROVE_CHECKOUT_DOMAIN` template inputs.
+Require its additional capabilities before startup. Named linked checkouts refuse
+shared fallback; plain shared main retains its configured root domain. Name claims
+use a separate registry and are not enforced by older binaries.
+
 ## Multiplexer backends
 
 Grove drives tmux by default and [herdr](https://herdr.dev) when
@@ -766,6 +796,15 @@ cd ../myapp-agent-task-2
 grove down
 grove rm agent-task-2
 ```
+
+### Read-only runtime resolution
+
+With a build that provides `grove resolve --help`, run
+`grove resolve --json --service app` from the checkout or a subdirectory.
+Require schema version 1 and state `running` before executing on
+`runtime.container_id`; never evaluate shell snippets or infer identity from
+slot/project environment variables. See [the command contract](COMMAND_SPECIFICATIONS.md#grove-resolve).
+This does not start or repair a runtime and is not a lifetime lock.
 
 ### Recommended: Non-Destructive Code Review
 

@@ -1,0 +1,850 @@
+[
+  {
+    "name": "valid",
+    "accepted": true,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "additive-unrelated",
+    "accepted": true,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      },
+      "future_extension": {
+        "arbitrary": "ignored"
+      }
+    }
+  },
+  {
+    "name": "additive-nested",
+    "accepted": true,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true,
+          "future_extension": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "missing-entrypoints",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "missing-nullable-provenance",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-schema-type",
+    "accepted": false,
+    "response": {
+      "schema_version": "1",
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-boolean-type",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": 1,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-version-array-type",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            "1"
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-provenance-type",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": "false",
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unknown-schema",
+    "accepted": false,
+    "response": {
+      "schema_version": 2,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unknown-lifecycle-contract",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 2,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unknown-entrypoints-contract",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 2,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unsupported-resolver",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            2
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unsupported-registry",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unknown-reconciliation-mode",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "automatic",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "unsupported-target",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": false
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            2
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  },
+  {
+    "name": "legacy-reconciliation-schema",
+    "accepted": false,
+    "response": {
+      "schema_version": 1,
+      "build": {
+        "version": "dev",
+        "revision": null,
+        "modified": null,
+        "os": "linux",
+        "arch": "amd64"
+      },
+      "capabilities": {
+        "resolve": {
+          "schema_versions": [
+            1
+          ],
+          "read_only": true,
+          "identity": "container_id",
+          "platform_supported": true
+        },
+        "lifecycle": {
+          "contract_version": 1,
+          "coordination": "local_user_home",
+          "registry_read_versions": [
+            1,
+            2
+          ],
+          "registry_write_versions": [
+            1,
+            2
+          ],
+          "registry_upgrade": "explicit_reconcile_apply",
+          "platform_supported": true
+        },
+        "verified_entrypoints": {
+          "contract_version": 1,
+          "platform_supported": true
+        },
+        "reconcile": {
+          "schema_versions": [
+            1
+          ],
+          "diagnosis_read_only": true,
+          "apply": "selected_metadata_only",
+          "platform_supported": true
+        }
+      }
+    }
+  }
+]

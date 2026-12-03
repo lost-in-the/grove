@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -39,14 +40,26 @@ runs its own containers independently.
 Examples:
   grove ps          # Show active stacks
   grove ps --json   # Machine-readable output`,
-	RunE: RequireGroveContext(func(cmd *cobra.Command, args []string, ctx *GroveContext) error {
-		w := cli.NewStdout()
-
-		slots, err := docker.ListStackSlots(ctx.Config)
+	PersistentPreRun:   func(cmd *cobra.Command, args []string) {},
+	PersistentPostRunE: func(cmd *cobra.Command, args []string) error { return nil },
+	RunE: func(cmd *cobra.Command, args []string) error {
+		cfg, _, err := readOnlyRuntimeContext(cmd.Context())
 		if err != nil {
 			if psJSON {
-				output.PrintJSONError(exitcode.ExternalCommandFailed, fmt.Sprintf("failed to list stacks: %v", err))
+				output.ExitWithJSONError(exitcode.InvalidInput, err.Error())
+			}
+			return err
+		}
+		w := cli.NewStdout()
+
+		slots, err := docker.ListStackSlots(cfg)
+		if err != nil {
+			if psJSON {
+				output.ExitWithJSONError(exitcode.ExternalCommandFailed, fmt.Sprintf("failed to list stacks: %v", err))
 				return nil
+			}
+			if !errors.Is(err, docker.ErrAgentStackNotConfigured) {
+				return fmt.Errorf("failed to list stacks: %w", err)
 			}
 			cli.Info(w, "Stacks not configured for this project")
 			cli.Faint(w, "")
@@ -70,7 +83,7 @@ Examples:
 					Running: s.Running,
 				}
 				if !s.Foreign {
-					entry.URL = docker.AgentURL(ctx.Config, s.Slot)
+					entry.URL = s.URL
 				}
 				out = append(out, entry)
 			}
@@ -83,10 +96,10 @@ Examples:
 		}
 
 		maxSlots := 5
-		if ctx.Config != nil && ctx.Config.Plugins.Docker.External != nil &&
-			ctx.Config.Plugins.Docker.External.Agent != nil &&
-			ctx.Config.Plugins.Docker.External.Agent.MaxSlots > 0 {
-			maxSlots = ctx.Config.Plugins.Docker.External.Agent.MaxSlots
+		if cfg != nil && cfg.Plugins.Docker.External != nil &&
+			cfg.Plugins.Docker.External.Agent != nil &&
+			cfg.Plugins.Docker.External.Agent.MaxSlots > 0 {
+			maxSlots = cfg.Plugins.Docker.External.Agent.MaxSlots
 		}
 
 		cli.Header(w, "STACKS (%d/%d)", len(slots), maxSlots)
@@ -104,7 +117,11 @@ Examples:
 				}
 				continue
 			}
-			url := docker.AgentURL(ctx.Config, s.Slot)
+			if !s.Running {
+				cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
+				continue
+			}
+			url := s.URL
 			if url != "" {
 				cli.Bold(w, "  #%d  %-16s %s", s.Slot, s.Worktree, url)
 			} else {
@@ -113,5 +130,5 @@ Examples:
 		}
 
 		return nil
-	}),
+	},
 }

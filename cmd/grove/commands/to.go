@@ -219,8 +219,15 @@ func performSwitch(ctx *GroveContext, name string, opts switchOptions) error {
 		// container_switch of auto/prompt) is the way to bring it here. --up
 		// also starts a stack that is already here but down.
 		configured, configuredOK := docker.ConfiguredWorktreePath(ctx.Config)
-		if events := selfSwitchStackEvents(ctx.Config.IsExternalDockerMode(), stackFollowsSwitch(hookConfig), opts.Up, configured, configuredOK, targetTree.Path, peek); len(events) > 0 {
-			runStackSwitchHooks(ctx, hookConfig, mgr, targetTree, configured, events, jsonOut, stderr)
+		events := selfSwitchStackEvents(ctx.Config.IsExternalDockerMode(), stackFollowsSwitch(hookConfig), opts.Up, configured, configuredOK, targetTree.Path, peek)
+		if docker.CoordinatedLifecycle(ctx.Config) && !peek && stackFollowsSwitch(hookConfig) {
+			events = []string{hooks.EventPostSwitch}
+			configured = currentPath
+		}
+		if len(events) > 0 {
+			if err := runStackSwitchHooks(ctx, hookConfig, mgr, targetTree, configured, events, jsonOut, stderr); err != nil {
+				return err
+			}
 		}
 
 		stack := stackStatusFor(ctx.Config, targetTree.Path, mgr.DisplayNameForPath)
@@ -360,6 +367,9 @@ func performSwitch(ctx *GroveContext, name string, opts switchOptions) error {
 			cli.Step(stderr, "Switching to '%s'...", name)
 		}
 		if err := hooks.Fire(hooks.EventPreSwitch, hookCtx); err != nil {
+			if docker.CoordinatedLifecycle(ctx.Config) {
+				return fmt.Errorf("pre-switch runtime hook: %w", err)
+			}
 			cli.Warning(stderr, "pre-switch hooks failed: %v", err)
 		}
 		// Config-file (hooks.toml) pre-switch actions. Output to stderr so it
@@ -437,6 +447,9 @@ func performSwitch(ctx *GroveContext, name string, opts switchOptions) error {
 			cli.Step(stderr, "Bringing the stack up...")
 		}
 		if err := hooks.Fire(hooks.EventPostSwitch, hookCtx); err != nil {
+			if docker.CoordinatedLifecycle(ctx.Config) {
+				return fmt.Errorf("post-switch runtime hook: %w", err)
+			}
 			cli.Warning(stderr, "post-switch hooks failed: %v", err)
 		}
 		// Config-file (hooks.toml) post-switch actions run after plugin
@@ -550,7 +563,7 @@ func repointSucceeded(configured string, configuredOK bool, target string) bool 
 // usesSharedExternalStack is true in external mode unless agent mode selects
 // isolated stacks, where the env file is not what a switch repoints.
 func usesSharedExternalStack(cfg *config.Config) bool {
-	return cfg.IsExternalDockerMode() && !cfg.AgentMode
+	return cfg.IsExternalDockerMode() && !cfg.AgentMode && !docker.CoordinatedLifecycle(cfg)
 }
 
 // runStackSwitchHooks runs only the Docker plugin's switch hooks for the given
@@ -558,16 +571,16 @@ func usesSharedExternalStack(cfg *config.Config) bool {
 // --up, and container_switch and auto_start still apply). It deliberately
 // skips the dirty gate, other plugins' hooks, and state recording so the
 // A<->B toggle (B18) is unaffected.
-func runStackSwitchHooks(ctx *GroveContext, hookConfig *config.Config, mgr *worktree.Manager, targetTree *worktree.Worktree, configuredPath string, events []string, jsonOut bool, stderr *cli.Writer) {
+func runStackSwitchHooks(ctx *GroveContext, hookConfig *config.Config, mgr *worktree.Manager, targetTree *worktree.Worktree, configuredPath string, events []string, jsonOut bool, stderr *cli.Writer) error {
 	plugin := docker.New()
 	if err := plugin.Init(ctx.Config); err != nil {
 		cli.Warning(stderr, "could not bring the stack: %v", err)
-		return
+		return err
 	}
 	registry := hooks.NewRegistry()
 	if err := plugin.RegisterHooks(registry); err != nil {
 		cli.Warning(stderr, "could not bring the stack: %v", err)
-		return
+		return err
 	}
 
 	from := mgr.DisplayNameForPath(configuredPath)
@@ -582,6 +595,9 @@ func runStackSwitchHooks(ctx *GroveContext, hookConfig *config.Config, mgr *work
 
 	for _, event := range events {
 		if err := registry.Fire(event, hookCtx); err != nil {
+			if docker.CoordinatedLifecycle(ctx.Config) {
+				return fmt.Errorf("%s runtime hook: %w", event, err)
+			}
 			cli.Warning(stderr, "%s hooks failed: %v", event, err)
 		}
 	}
@@ -594,6 +610,7 @@ func runStackSwitchHooks(ctx *GroveContext, hookConfig *config.Config, mgr *work
 			cli.Info(stderr, "Stack is now on '%s' (was on '%s')", targetTree.DisplayName(), from)
 		}
 	}
+	return nil
 }
 
 // selfSwitchTmuxEpilogue ensures the target worktree's tmux session exists and

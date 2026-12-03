@@ -1,5 +1,9 @@
 # Docker Plugin
 
+Unreleased [checkout named routing](../../docs/CHECKOUT_NAMED_ROUTING.md) provides
+read-only identity before startup and authoritative domain exports for configured
+Compose templates. It preserves resolver v1 and numeric project/slot identities.
+
 The Docker plugin provides automatic container lifecycle management for Grove worktrees. It supports two modes: **local** (each project has its own compose file) and **external** (services defined in a shared, central compose setup).
 
 ## Features
@@ -74,7 +78,7 @@ For projects whose Docker services are defined in a shared, external compose set
 
 ### Isolated Stack Mode
 
-Isolated stacks allow multiple independent Docker environments to run simultaneously for the same worktree. This is designed for AI agent workflows where several agents need their own database and service instances without conflicting with each other or the developer's active stack.
+Isolated stacks allow multiple independent Docker environments to run simultaneously for the same worktree. Each slot has a separate Compose project. Database, volume, network, and routing isolation depend on the template; these resources may still be shared.
 
 **Starting an isolated stack:**
 
@@ -82,11 +86,23 @@ Isolated stacks allow multiple independent Docker environments to run simultaneo
 grove up --isolated          # Allocate the lowest free slot and start services
 ```
 
+Discovery includes running and stopped containers labeled with the external root or
+the first template's directory. `grove ps` and isolated startup fail when Docker
+cannot be queried or multiple Compose projects claim one slot. A local reservation
+without containers is reported as stopped; it is not evidence of a running stack.
+
+CLI `up` resumes verified checkout-owned isolated intent even in fresh processes.
+CLI `down` requires verified isolated ownership when agent stacks are enabled,
+retains intent after freeing the slot, and never falls through to shared teardown.
+See [checkout-owned lifecycle](../../docs/COMMAND_SPECIFICATIONS.md#checkout-owned-isolated-lifecycle)
+for recovery and ledger compatibility, and [lifecycle coordination](../../docs/LIFECYCLE_COORDINATION.md)
+for cross-project pool configuration and transaction limits.
+
 The slot is allocated automatically (lowest free, numbered from 1); there is no
 `--slot` flag. Each isolated stack gets:
 - A unique compose project name (`{project}-agent-{N}`, where N is the slot)
 - Its own set of containers with port offsets based on the slot number
-- An isolated database volume
+- Database and volume separation as defined by the template
 
 **Checking active stacks:**
 
@@ -551,3 +567,14 @@ See the [Plugin Development Guide](../../docs/PLUGIN_DEVELOPMENT.md) for more in
 ## License
 
 Apache 2.0 - see [LICENSE](../../LICENSE)
+
+For native logs/restart, switch/creation hooks, managed removal, and explicit
+unsupported-path refusals, see [verified runtime operations](../../docs/VERIFIED_RUNTIME_OPERATIONS.md).
+
+## Explicit metadata reconciliation
+
+`grove reconcile --json` diagnoses reservations, intents, claims and runtime evidence
+without writes. Selected application can retain historical conflicts as non-owning
+holds while preserving containers and shared resources. See the unreleased
+[reconciliation contract](../../docs/RUNTIME_RECONCILIATION.md) for selection,
+registry version 2 compatibility, relevance bounds and interrupted-write recovery.

@@ -30,6 +30,7 @@ This document provides exhaustive specifications for each grove command. Every b
    - [grove logs](#grove-logs)
    - [grove kick](#grove-kick)
    - [grove ps](#grove-ps)
+   - [grove resolve](#grove-resolve)
 6. [Worktree Flow Commands](#worktree-flow-commands)
    - [grove fork](#grove-fork)
    - [grove sync](#grove-sync)
@@ -37,6 +38,8 @@ This document provides exhaustive specifications for each grove command. Every b
    - [grove graft](#grove-graft)
    - [grove test](#grove-test)
 7. [Utility Commands](#utility-commands)
+   - [grove capabilities](#grove-capabilities)
+   - [grove identity](#grove-identity)
    - [grove config](#grove-config)
    - [grove init](#grove-init)
    - [grove repair](#grove-repair)
@@ -1413,7 +1416,7 @@ When no Docker is configured, the `services` field is `null`/omitted.
 
 **Purpose:** Bring the stack to the worktree you are in, and start it.
 
-Two things can move: you, and the stack. `grove to` moves you. `grove up` brings the stack here. `grove to <name> --up` does both. In external mode `grove up` writes `env_var` to the env file, then starts the services.
+Two things can move: you, and the stack. `grove to` moves you. `grove up` brings the stack here. `grove to <name> --up` does both. In shared external mode `grove up` writes `env_var` to the env file, then starts the services.
 
 **Usage:**
 ```
@@ -1421,7 +1424,7 @@ grove up [flags]
 
 Flags:
   -d, --detach    Run in background (default: true)
-      --isolated  Start an isolated stack with its own containers and database
+      --isolated  Start a separate Compose stack (isolation depends on template)
                   (for parallel agents; a slot is allocated automatically)
 ```
 
@@ -1448,6 +1451,50 @@ Flags:
 
 ---
 
+### Checkout-owned isolated lifecycle
+
+The [verified runtime operations](VERIFIED_RUNTIME_OPERATIONS.md) inventory also
+defines logs/restart, switch hooks, auto-up, managed removal, and unsupported paths.
+
+With agent stacks configured, CLI `up` and `down` inspect runtime mounts and
+canonical checkout reservations instead of relying on `GROVE_AGENT_MODE`,
+`AGENT_SLOT`, or `COMPOSE_PROJECT_NAME`.
+
+- First allocation still requires `up --isolated` (or existing explicit agent-mode
+  intent). Plain `up` with no isolated evidence retains shared-mode behavior.
+- An existing reservation/runtime or remembered isolated intent makes plain `up`
+  resume isolated mode. A running unchanged stack is left running.
+- `down` targets only the verified checkout-owned project. With agent stacks
+  configured and no verified isolated ownership, it refuses shared fallback.
+- Successful teardown frees the numbered slot but retains isolated intent.
+  Repeated `down` is a no-op; subsequent plain `up` allocates an isolated slot.
+- A missing runtime with a canonical reservation can be cleaned up or restarted.
+  Missing/legacy reservations require unique observed bind-mount evidence before
+  adoption. Corrupt ledgers, conflicting paths, unknown Docker state, conflicting
+  occupancy, or multiple runtimes stop the operation.
+- Startup automatically enrolls legacy records in the current ledger only when
+  canonical Git worktree membership and unique runtime mounts, service labels,
+  expected Compose namespace, and stack directory establish ownership. Running
+  and stopped containers qualify; enrollment never starts/stops those stacks.
+  Inconsistent or missing evidence blocks startup with a slot-specific diagnostic.
+- Failed startup, teardown, or post-teardown verification retains the reservation
+  for retry. Foreign ownership conflicts require reconciliation, not a blind retry.
+
+Canonical `checkout_path` is optional metadata on active `.slots.json` records.
+Remembered intent lives in the adjacent `.slots.json.intents` sidecar; keep both
+machine-local and out of version control. Slot zero is never written to the active
+ledger, preserving its positive-slot format for older binaries. Intent persists
+until explicitly reconciled; automatic intent cleanup after worktree removal is
+outside this increment.
+
+Only CLI `up`/`down` use this ownership gate; removal hooks, switching, logs, and
+restart retain their existing routing. CLI transactions now serialize across projects
+under one user home and retain durable shared claims. See
+[local lifecycle coordination](LIFECYCLE_COORDINATION.md) for pool configuration,
+lock ordering, interruption behavior, adoption, and limits. There is no lifetime
+lock; template edits and concurrent external mutation still require care.
+Database, network, and volume isolation depend on the template, not `--isolated`.
+
 ### grove down
 
 **Purpose:** Stop the stack: this worktree's own stack (local mode) or the one shared stack (external mode).
@@ -1460,11 +1507,11 @@ grove down
 auto-detected and torn down)
 ```
 
-**External mode:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
+**External mode without enabled agent stacks:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
 ```
 Stopping the stack. It is on 'main', not here.
 ```
-With the env var unset, or the stack on here, no notice is printed. A worktree with an isolated agent stack tears down that stack instead.
+With the env var unset, or the stack on here, no notice is printed. With agent stacks enabled, the checkout-owned lifecycle rules above apply instead.
 
 **Output:**
 ```
@@ -1491,11 +1538,18 @@ Flags:
 
 **Behavior:**
 
-Pass through to `docker compose logs` with appropriate project name.
+With agent stacks enabled, inspect canonical checkout ownership and read logs
+using verified running or stopped container IDs. Following requires one selected
+service when multiple services are configured. Unknown ownership fails without
+shared fallback. Other projects retain Compose logs behavior. See
+[verified runtime operations](VERIFIED_RUNTIME_OPERATIONS.md).
 
 ---
 
 ### grove kick
+
+With agent stacks enabled, all selected services must have verified running
+container IDs. Restart holds lifecycle coordination and never uses shared fallback.
 
 **Purpose:** Restart the stack's services. Aliases: `restart`, `k`.
 
@@ -1508,6 +1562,77 @@ Arguments:
 ```
 
 ---
+
+### grove reconcile
+
+Unreleased metadata-only reconciliation for coordinated external agent stacks.
+`grove reconcile --json` produces a read-only versioned plan from the caller's
+canonical project, with plan/result schema 2 and evidence model 2. Old plans must
+be regenerated; pending recovery requires its original compatible artifact. `grove reconcile --json --apply <private-plan> --select <ids>`
+revalidates and applies selected metadata actions under lifecycle coordination.
+`--select proven` only retires provably orphaned zero-slot intents; reservations
+and historical holds require individual action IDs. Errors use structured JSON
+stderr and nonzero exit status. Containers, volumes, hooks and shared env remain
+untouched. Explicit application upgrades the shared registry to version 2.
+See [reconciliation contract and recovery](RUNTIME_RECONCILIATION.md) before use.
+
+### grove resolve
+
+**Purpose:** Read-only checkout-to-container resolution for a fresh process.
+
+```bash
+grove resolve --json --service app
+```
+
+Output is always JSON (the `--json` flag is accepted for consistency):
+
+```json
+{
+  "schema_version": 1,
+  "checkout": {"path": "/workspace/sample"},
+  "state": "running",
+  "runtime": {
+    "container_id": "full-container-id",
+    "compose_project": "sample-agent-1",
+    "service": "app",
+    "mount_source": "/workspace/sample",
+    "container_path": "/app"
+  }
+}
+```
+
+The checkout is the canonical Git worktree root, including from subdirectories,
+symlinks, and linked worktrees. Configuration is read from Grove's canonical
+configuration location; no state/slot ledger, shell exports, hooks, migrations,
+logging, update checks, or Compose startup is used. `AGENT_SLOT` and
+`COMPOSE_PROJECT_NAME` do not determine identity.
+
+All containers labeled with the requested Compose service are inspected, including
+stopped containers. A candidate must have a Compose project label and an exact
+bind mount of the canonical checkout root to the configured destination:
+`external.mount_dests.<service>`, then `external.mount_dest`, then `/app`.
+Arbitrary subdirectory mounts, volumes, and mounts of another checkout do not match.
+The first Compose template's directory does not constrain discovery: actual mount
+identity is authoritative, including for shared and isolated stacks.
+
+| State | Meaning |
+|-------|---------|
+| `running` | One verified candidate, running and neither paused nor restarting |
+| `stopped` | One verified candidate in created/exited state |
+| `missing` | No matching container |
+| `ambiguous` | Multiple matching containers; none selected, even if only one is running |
+| `unknown` | Identity/state cannot be verified (for example, an inaccessible bind source or a transitional state) |
+
+Only `running` and `stopped` carry a `runtime` object; all other states carry
+`runtime: null`. Known states exit 0. Docker query/inspect failures (including a
+container disappearing during inspection) exit 6; invalid configuration/input exits
+4; Git lookup failures exit 3; no Grove project exits 10. Errors are structured
+JSON on stderr with `error`, `code`, and `message`; stdout is empty.
+
+This is a snapshot, not a lifetime lock or readiness guarantee. Consumers must
+execute only on `state == "running"`, using the returned container ID rather than
+re-resolving a mutable project name. Only local Docker socket endpoints are supported; remote endpoints are rejected
+because path strings cannot establish identity across hosts.
 
 ### grove ps
 
@@ -1529,8 +1654,11 @@ Flags:
 2. Reconcile against ground-truth container occupancy for the shared compose stack (via
    `com.docker.compose.project.working_dir`, including stopped containers) — this project's own
    `.slots.json` only knows what *it* allocated, so a slot another grove project's stack holds at
-   the same `[plugins.docker.external].path` wouldn't otherwise be visible. Best-effort: if docker
-   can't be queried, falls back to local records alone.
+   the same stack wouldn't otherwise be visible. Match the external root or the first template's
+   directory (relative templates resolve against the external root); overlays and unrelated
+   directories do not extend discovery. Unknown Docker occupancy or multiple compose projects
+   claiming one slot is an error. Isolated startup uses the same rules and refuses allocation
+   when occupancy cannot be established.
 3. Display results with `#N` reference IDs and URLs; slots held by a different grove project are
    shown as `held by <compose-project>` instead of being attributed to a worktree here. Occupancy
    includes stopped containers (a pinned `container_name` still conflicts even when exited), so a
@@ -1598,13 +1726,15 @@ To enable, add to .grove/config.toml:
 grove has no worktree to attribute them to. `running` reflects whether the holding compose project
 has at least one running container right now; `running: false` on a foreign slot means it's held
 only by stopped/exited containers — still occupied (a pinned `container_name` conflicts either
-way) but not a live stack.
+way) but not a live stack. A local reservation with no containers also has `running: false`
+and appears as stopped in human output.
 
 **Edge Cases:**
 
 | Scenario | Behavior |
 |----------|----------|
-| Stacks not configured | Help text with config example |
+| Stacks not configured | Human output: help text, exit 0. JSON: error object on stderr, exit 6 |
+| Docker query fails or duplicate owners claim one slot | Nonzero exit; JSON error object on stderr with code/exit 6, no success array |
 | No active stacks | Info message |
 | Slot held by a different grove project's stack at the same `external.path` | Shown as `held by <compose-project>`, not attributed to a worktree here |
 | Slot held by a different grove project's stack, but its containers have all exited | Shown as `held by <compose-project> (stopped)`; still excluded from allocation |
@@ -2103,6 +2233,31 @@ Add a [test] section to .grove/config.toml:
 ---
 
 ## Utility Commands
+
+### grove capabilities
+
+Unreleased offline preflight: `grove capabilities --json` declares compile-target
+runtime contracts and embedded build provenance without Git, Docker, configuration,
+registry, network, subprocess or write access. Always JSON, including `--help`;
+no positional arguments. Invalid input returns structured JSON stderr/exit 4 and
+empty stdout. `--check-update` and logging selectors have no side effects.
+
+Schema version 1 includes `build` and `capabilities.resolve`, `.lifecycle`,
+`.verified_entrypoints`, `.reconcile`. Unknown provenance is null. Supported
+contracts do not establish readiness or authorize startup/migration. See the
+[complete shape, consumer gate and minimum-build policy](RUNTIME_CAPABILITIES.md).
+
+### grove identity
+
+Unreleased read-only `grove identity --json` returns schema 1 canonical checkout
+path, short name, main status and configured DNS label/prefix/suffix/domain.
+Requires explicit `plugins.docker.external.agent.named_routing.base_domain`.
+No positional arguments. Success is JSON stdout; invalid input or uncertain/
+conflicting identity returns structured JSON stderr/exit 4 with empty stdout.
+No Docker, locks, writes, hooks, logging, migrations or update checks. This is a
+routing snapshot, not a reservation or execution identity. Main retains its base
+domain; named isolated main is refused. See the [complete naming, environment,
+collision and compatibility contract](CHECKOUT_NAMED_ROUTING.md).
 
 ### grove config
 

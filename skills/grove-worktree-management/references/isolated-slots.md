@@ -4,7 +4,7 @@ Read this file when running multiple agents in the same repository simultaneousl
 
 ## What Isolated Slots Are
 
-Isolated slots are separate Docker Compose stacks, one per agent session, running in parallel within the same repository. Each slot gets a unique port offset so services don't conflict. This lets N agents each run their own database, web server, and worker without colliding.
+Isolated slots are separate Docker Compose stacks, one per agent session, running in parallel within the same repository. Each slot gets a unique port offset so services don't conflict. Database, volume, network, and routing isolation depend on the template; resources may remain shared.
 
 Slots are numbered from 1. The main (non-isolated) stack is not a slot (slot 0 means "none").
 
@@ -92,3 +92,10 @@ grove down
 ## Further Reading
 
 See [`docs/AGENT_GUIDE.md`](https://github.com/lost-in-the/grove/blob/main/docs/AGENT_GUIDE.md) §7 for the complete multi-agent Docker pattern, including port offset tables and coordination strategies for agent teams.
+
+
+In v0.12.0+ builds with checkout-owned lifecycle support, plain `grove up`
+resumes known isolated intent; `grove down` refuses unknown ownership instead of
+falling through to shared teardown. Successful teardown remembers intent without
+holding a numbered slot. Keep `.slots.json` and `.slots.json.intents` machine-local.
+Older releases do not provide these guarantees.

@@ -14,6 +14,7 @@ import (
 	"github.com/lost-in-the/grove/internal/mux"
 	"github.com/lost-in-the/grove/internal/state"
 	"github.com/lost-in-the/grove/internal/worktree"
+	"github.com/lost-in-the/grove/plugins/docker"
 )
 
 var (
@@ -137,6 +138,14 @@ Examples:
 		if repairDryRun {
 			fmt.Fprintln(os.Stderr, "Dry run - no changes made.")
 			return nil
+		}
+
+		if docker.CoordinatedLifecycle(ctx.Config) {
+			for _, issue := range issues {
+				if issue.Type == "orphan_state" {
+					return fmt.Errorf("runtime reconciliation required; orphan state retained for agent-enabled project (use repair --dry-run to inspect)")
+				}
+			}
 		}
 
 		// Prompt for confirmation
