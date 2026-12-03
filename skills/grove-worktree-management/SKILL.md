@@ -32,10 +32,10 @@ their install method) rather than guessing at newer syntax. When `grove --check-
 reports a newer release, relay that to the user — agent mode (`GROVE_AGENT_MODE=1`) suppresses
 the passive update notice, so `--check-update` is how you surface it.
 
-## Runtime resolution (unreleased builds only)
+## Runtime resolution (v0.12.0+)
 
-Do not assume the installed release has this command. First check
-`grove resolve --help`; use it only if that build provides it.
+Do not assume an older release has this command. First check
+`grove capabilities --json` (or `grove resolve --help`); use it only if that build provides it.
 `grove resolve --json --service app` is read-only and emits schema version 1.
 Execute only when `state` is `running`, using `runtime.container_id`.
 `stopped`, `missing`, `ambiguous`, and `unknown` are not executable states.

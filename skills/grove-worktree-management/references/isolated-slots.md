@@ -94,7 +94,7 @@ grove down
 See [`docs/AGENT_GUIDE.md`](https://github.com/lost-in-the/grove/blob/main/docs/AGENT_GUIDE.md) §7 for the complete multi-agent Docker pattern, including port offset tables and coordination strategies for agent teams.
 
 
-In unreleased builds with checkout-owned lifecycle support, plain `grove up`
+In v0.12.0+ builds with checkout-owned lifecycle support, plain `grove up`
 resumes known isolated intent; `grove down` refuses unknown ownership instead of
 falling through to shared teardown. Successful teardown remembers intent without
 holding a numbered slot. Keep `.slots.json` and `.slots.json.intents` machine-local.
