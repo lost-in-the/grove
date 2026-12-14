@@ -44,8 +44,8 @@ func TestParseStackOccupants(t *testing.T) {
 	got := parseStackOccupants(out, composePath)
 
 	want := map[int]stackOccupant{
-		1: {Project: "myapp-agent-1", Running: true},
-		2: {Project: "otherapp-agent-2", Running: true},
+		1: {Project: "myapp-agent-1", Running: true, Containers: 1},
+		2: {Project: "otherapp-agent-2", Running: true, Containers: 1},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("parseStackOccupants() = %v, want %v", got, want)

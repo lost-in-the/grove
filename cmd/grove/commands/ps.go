@@ -15,12 +15,13 @@ import (
 var psJSON bool
 
 type psSlotOutput struct {
-	Slot    int    `json:"slot"`
-	Name    string `json:"worktree,omitempty"`
-	Project string `json:"compose_project,omitempty"`
-	URL     string `json:"url,omitempty"`
-	Foreign bool   `json:"foreign,omitempty"`
-	Running bool   `json:"running"`
+	Slot       int    `json:"slot"`
+	Name       string `json:"worktree,omitempty"`
+	Project    string `json:"compose_project,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Foreign    bool   `json:"foreign,omitempty"`
+	Running    bool   `json:"running"`
+	Containers int    `json:"containers"`
 }
 
 func init() {
@@ -76,11 +77,12 @@ Examples:
 			out := make([]psSlotOutput, 0, len(slots))
 			for _, s := range slots {
 				entry := psSlotOutput{
-					Slot:    s.Slot,
-					Name:    s.Worktree,
-					Project: s.Project,
-					Foreign: s.Foreign,
-					Running: s.Running,
+					Slot:       s.Slot,
+					Name:       s.Worktree,
+					Project:    s.Project,
+					Foreign:    s.Foreign,
+					Running:    s.Running,
+					Containers: s.Containers,
 				}
 				if !s.Foreign {
 					entry.URL = s.URL
@@ -104,6 +106,8 @@ Examples:
 
 		cli.Header(w, "STACKS (%d/%d)", len(slots), maxSlots)
 
+		var ownStopped []string
+		var foreignStopped []string
 		for _, s := range slots {
 			if s.Foreign {
 				if !s.Running {
@@ -112,13 +116,23 @@ Examples:
 					// container_name conflicts either way), but it isn't a
 					// live stack, so don't imply otherwise.
 					cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, s.Project)
+					if s.Project != "" {
+						foreignStopped = append(foreignStopped, s.Project)
+					}
 				} else {
 					cli.Bold(w, "  #%d  held by %s", s.Slot, s.Project)
 				}
 				continue
 			}
 			if !s.Running {
-				cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
+				if s.Containers == 0 {
+					cli.Bold(w, "  #%d  %s (no containers; stale reservation)", s.Slot, s.Worktree)
+				} else {
+					cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
+				}
+				if s.Worktree != "" {
+					ownStopped = append(ownStopped, s.Worktree)
+				}
 				continue
 			}
 			url := s.URL
@@ -126,6 +140,16 @@ Examples:
 				cli.Bold(w, "  #%d  %-16s %s", s.Slot, s.Worktree, url)
 			} else {
 				cli.Bold(w, "  #%d  %s", s.Slot, s.Worktree)
+			}
+		}
+
+		if len(ownStopped) > 0 || len(foreignStopped) > 0 {
+			cli.Faint(w, "")
+			if len(ownStopped) > 0 {
+				cli.Faint(w, "Release stopped/stale slot: grove down %s", ownStopped[0])
+			}
+			if len(foreignStopped) > 0 {
+				cli.Faint(w, "Remove stopped foreign stack: docker compose -p %s down", foreignStopped[0])
 			}
 		}
 

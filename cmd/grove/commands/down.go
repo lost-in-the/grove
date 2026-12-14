@@ -2,11 +2,13 @@ package commands
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 
 	"github.com/lost-in-the/grove/internal/cli"
+	"github.com/lost-in-the/grove/internal/exitcode"
 	"github.com/lost-in-the/grove/plugins/docker"
 )
 
@@ -26,7 +28,7 @@ func sharedStackDownNotice(shared bool, configured string, configuredOK bool, cu
 }
 
 var downCmd = &cobra.Command{
-	Use:     "down",
+	Use:     "down [worktree]",
 	Aliases: []string{"do"},
 	Short:   "Stop the stack",
 	Long: `Stop the stack.
@@ -39,14 +41,19 @@ With isolated stacks configured, teardown requires verified checkout ownership;
 it never falls through to stopping the shared stack.
 
 If the worktree has an isolated stack running (started with grove up --isolated),
-it is automatically detected and torn down instead. Repeated teardown is a no-op;
-stopped isolated intent is retained for the next grove up.
+it is automatically detected and torn down instead. Pass a worktree name to stop
+and release that worktree's isolated slot from any checkout. Repeated teardown is
+a no-op; stopped isolated intent is retained for the next grove up.
 
 Examples:
-  grove down   # Stop the stack
-  w down       # Using alias`,
+  grove down                # Stop the current worktree's stack
+  grove down feature-auth   # Stop and release feature-auth's isolated slot
+  w down                    # Using alias`,
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeWorktreeNames,
 	RunE: RequireGroveContext(func(cmd *cobra.Command, args []string, ctx *GroveContext) error {
 		w := cli.NewStdout()
+		stderr := cli.NewStderr()
 
 		// Resolve the worktree root — slot detection keys on the worktree
 		// directory basename, so cwd must be normalized (running from a
@@ -54,9 +61,31 @@ Examples:
 		if err := ctx.RequireConfig("stop a stack"); err != nil {
 			return err
 		}
-		root, err := currentWorktreeRoot(ctx)
-		if err != nil {
-			return err
+		var root string
+		var err error
+		if len(args) == 1 {
+			name := args[0]
+			if name == "" {
+				return fmt.Errorf("worktree name cannot be empty")
+			}
+			mgr, mgrErr := ctx.WorktreeManager()
+			if mgrErr != nil {
+				return mgrErr
+			}
+			wt, findErr := mgr.Find(name)
+			if findErr != nil {
+				return fmt.Errorf("failed to find worktree: %w", findErr)
+			}
+			if wt == nil {
+				cli.Error(stderr, "worktree '%s' not found", name)
+				os.Exit(exitcode.ResourceNotFound)
+			}
+			root = wt.Path
+		} else {
+			root, err = currentWorktreeRoot(ctx)
+			if err != nil {
+				return err
+			}
 		}
 
 		// Create docker plugin — auto-detect isolated stacks
@@ -66,7 +95,6 @@ Examples:
 		}
 
 		// Stop containers — no spinner: docker compose writes its own progress
-		stderr := cli.NewStderr()
 		ext := ctx.Config.Plugins.Docker.External
 		isolatedCapable := ext != nil && ext.Agent != nil && ext.Agent.Enabled != nil && *ext.Agent.Enabled
 		if !isolatedCapable {

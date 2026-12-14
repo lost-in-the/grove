@@ -246,12 +246,13 @@ var ErrAgentStackNotConfigured = errors.New("agent stack not configured")
 // this grove project's own slot records with ground-truth container
 // occupancy discovered across the shared external compose stack (#147).
 type StackSlotStatus struct {
-	URL      string
-	Slot     int
-	Worktree string // this project's worktree name; empty when the slot isn't attributed to this project
-	Project  string // compose project currently holding the slot (may belong to a different grove project)
-	Foreign  bool   // true when Project belongs to a different grove project than this one
-	Running  bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
+	URL        string
+	Slot       int
+	Worktree   string // this project's worktree name; empty when the slot isn't attributed to this project
+	Project    string // compose project currently holding the slot (may belong to a different grove project)
+	Foreign    bool   // true when Project belongs to a different grove project than this one
+	Running    bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
+	Containers int    // number of Docker containers currently present for Project (0 for a reservation with no containers)
 }
 
 // ListStackSlots returns the resolved state of every occupied agent slot for
@@ -313,6 +314,7 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 			status.Running = seen && occupant.Running
 			if seen {
 				status.Project = occupant.Project
+				status.Containers = occupant.Containers
 			}
 		case seen && occupant.Project != ownProject:
 			// Ground truth says a different grove project's compose stack
@@ -325,9 +327,11 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 			status.Project = occupant.Project
 			status.Foreign = true
 			status.Running = occupant.Running
+			status.Containers = occupant.Containers
 		case seen:
 			status.Project = occupant.Project
 			status.Running = occupant.Running
+			status.Containers = occupant.Containers
 			if haveLocal {
 				status.Worktree = rec.Worktree
 			}
@@ -336,6 +340,7 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 			status.Worktree = rec.Worktree
 			status.Project = ownProject
 			status.Running = false
+			status.Containers = 0
 		default:
 			continue // occupant slot with neither a local record nor a resolvable owner
 		}

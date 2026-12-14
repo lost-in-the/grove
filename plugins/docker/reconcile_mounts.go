@@ -114,12 +114,61 @@ func absentReconcileSource(source string) (string, bool) {
 		current = filepath.Dir(current)
 	}
 }
+
+// isDockerVMHostServiceSource matches Docker Desktop / OrbStack VM-side virtual
+// host-service sockets (e.g. /run/host-services/ssh-auth.sock) that never exist
+// on the macOS host filesystem. Broad VM mount prefixes like /run/desktop/mnt
+// or /host_mnt are intentionally excluded because they can alias host checkouts.
+func isDockerVMHostServiceSource(canonicalAbsent string) bool {
+	return filepath.Dir(canonicalAbsent) == "/run/host-services" &&
+		strings.HasSuffix(filepath.Base(canonicalAbsent), ".sock")
+}
+
+func (s *reconcileSnapshot) overlapsProtectedPath(p string) bool {
+	for _, prot := range s.protectedPaths() {
+		if relatedReconcilePaths(p, prot) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *reconcileSnapshot) protectedCheckouts() []string {
+	var paths []string
+	for _, w := range s.worktrees {
+		paths = append(paths, w.Path)
+	}
+	for _, records := range [][]SlotInfo{s.records, s.intents} {
+		for _, r := range records {
+			if r.CheckoutPath != "" {
+				paths = append(paths, r.CheckoutPath)
+			}
+		}
+	}
+	for _, c := range s.tx.registry.Claims {
+		paths = append(paths, c.Checkout)
+	}
+	for _, h := range s.tx.registry.Holds {
+		paths = append(paths, h.ObservedCheckout)
+		if h.Original.CheckoutPath != "" {
+			paths = append(paths, h.Original.CheckoutPath)
+		}
+	}
+	return paths
+}
+
 func (s *reconcileSnapshot) observeSource(ctx context.Context, source string) reconcileSource {
 	result := reconcileSource{State: "unknown", Role: "unknown", Problem: "bind source is missing or unresolved"}
 	canonical, err := filepath.EvalSymlinks(source)
 	if err != nil {
 		if p, ok := absentReconcileSource(source); ok {
 			result.Path = p
+			if isDockerVMHostServiceSource(p) && !s.overlapsProtectedPath(p) {
+				result.State = "vm_host_service"
+				result.Role = "vm_host_service"
+				result.Problem = ""
+				return result
+			}
 			result.State = "absent"
 		}
 		return result
@@ -147,8 +196,96 @@ func (s *reconcileSnapshot) observeSource(ctx context.Context, source string) re
 	result.Common = common
 	if root != "" {
 		result.Role = "checkout_affiliation"
+	} else if common != "" {
+		result.Role = "git_metadata"
 	}
 	return result
+}
+
+func validateCheckoutDest(dest string, mounts []reconcileMountEvidence, owner string, requireExactRoot bool) error {
+	cleaned := path.Clean(dest)
+	// Docker-managed system mount channels are not checkout identity targets.
+	for _, system := range []string{"/proc", "/sys", "/dev", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"} {
+		if mountRelation(cleaned, system) != "outside" {
+			return fmt.Errorf("checkout target overlaps Docker-managed system paths")
+		}
+	}
+	for _, m := range mounts {
+		rel := mountRelation(m.Destination, cleaned)
+		switch rel {
+		case "ancestor":
+			return fmt.Errorf("mount ancestor overlaps configured checkout target")
+		case "equal":
+			if m.Type != "bind" || m.SourceState != "known" || m.Role == "git_metadata" {
+				return fmt.Errorf("root mount contradicts configured checkout identity")
+			}
+			if requireExactRoot {
+				if m.CanonicalSource != owner {
+					return fmt.Errorf("root mount contradicts configured checkout identity")
+				}
+			} else if m.GitRoot != owner {
+				return fmt.Errorf("root mount contradicts configured checkout identity")
+			}
+		case "descendant":
+			if m.Type == "bind" && (m.SourceState != "known" || m.Role == "git_metadata" || (m.GitRoot != "" && m.GitRoot != owner)) {
+				return fmt.Errorf("descendant mount has unresolved or foreign checkout affiliation")
+			}
+		}
+	}
+	return nil
+}
+
+func (s *reconcileSnapshot) validateBindAffiliation(m reconcileMountEvidence, owner string, otherCheckouts []string) (bool, error) {
+	if m.SourceState == "vm_host_service" {
+		return false, nil
+	}
+	if m.SourceState != "known" {
+		if m.Role == "auxiliary_unresolved" {
+			return false, nil
+		}
+		return false, fmt.Errorf("unresolved bind mount prevents hold mount-topology proof")
+	}
+	if m.Role == "git_metadata" {
+		return false, nil
+	}
+	if m.GitCommon == s.scope.Common {
+		if m.GitRoot != owner {
+			return false, fmt.Errorf("bind mount belongs to foreign checkout of protected repository")
+		}
+		return true, nil
+	}
+	for _, other := range otherCheckouts {
+		if relatedReconcilePaths(m.CanonicalSource, other) {
+			return false, fmt.Errorf("bind mount overlaps foreign protected checkout")
+		}
+	}
+	return relatedReconcilePaths(m.CanonicalSource, owner), nil
+}
+
+func topmostDestinations(dests []string) []string {
+	unique := make([]string, 0, len(dests))
+	seen := map[string]bool{}
+	for _, d := range dests {
+		c := path.Clean(d)
+		if !seen[c] {
+			seen[c] = true
+			unique = append(unique, c)
+		}
+	}
+	var topmost []string
+	for _, d := range unique {
+		nested := false
+		for _, other := range unique {
+			if other != d && mountRelation(other, d) == "ancestor" {
+				nested = true
+				break
+			}
+		}
+		if !nested {
+			topmost = append(topmost, d)
+		}
+	}
+	return topmost
 }
 
 // This proof never grants ownership; it only permits preserving a witnessed
@@ -158,6 +295,13 @@ func (s *reconcileSnapshot) validateHoldTopology(containers []runtimeContainer, 
 	for _, c := range containers {
 		ids[c.ID] = true
 	}
+	var otherCheckouts []string
+	for _, p := range s.protectedCheckouts() {
+		if p != "" && p != owner {
+			otherCheckouts = append(otherCheckouts, p)
+		}
+	}
+	byContainer := map[string][]reconcileMountEvidence{}
 	for _, g := range s.observations {
 		for _, issue := range g.Issues {
 			if ids[issue.ContainerID] && issue.Code != "auxiliary_unresolved" {
@@ -165,32 +309,59 @@ func (s *reconcileSnapshot) validateHoldTopology(containers []runtimeContainer, 
 			}
 		}
 		for _, m := range g.MountEvidence {
-			if !ids[m.ContainerID] {
-				continue
+			if ids[m.ContainerID] {
+				byContainer[m.ContainerID] = append(byContainer[m.ContainerID], m)
 			}
-			if m.Relation == "unknown" {
-				return fmt.Errorf("unknown service/target prevents hold mount-topology proof")
+		}
+	}
+	for _, c := range containers {
+		mounts := byContainer[c.ID]
+		var target *string
+		var ownerDests []string
+		hasBind := false
+		for _, m := range mounts {
+			if target == nil && m.Target != nil {
+				target = m.Target
 			}
-			if m.Relation == "ancestor" {
-				return fmt.Errorf("mount ancestor overlaps configured checkout target")
-			}
-			if m.Relation == "equal" {
-				if m.Type != "bind" || m.SourceState != "known" || m.CanonicalSource != owner || m.Role == "git_metadata" {
-					return fmt.Errorf("root mount contradicts configured checkout identity")
+			if m.Type == "bind" {
+				hasBind = true
+				isOwner, err := s.validateBindAffiliation(m, owner, otherCheckouts)
+				if err != nil {
+					return err
+				}
+				if isOwner {
+					ownerDests = append(ownerDests, m.Destination)
 				}
 			}
-			if m.Relation == "descendant" {
-				if m.Type == "bind" && (m.SourceState != "known" || m.Role == "git_metadata" || m.GitRoot != "" && m.GitRoot != owner) {
-					return fmt.Errorf("descendant mount has unresolved or foreign checkout affiliation")
+		}
+		if target != nil {
+			if err := validateCheckoutDest(*target, mounts, owner, true); err != nil {
+				return err
+			}
+			cleanedTarget := path.Clean(*target)
+			var outsideDests []string
+			for _, d := range ownerDests {
+				if mountRelation(path.Clean(d), cleanedTarget) == "outside" {
+					outsideDests = append(outsideDests, d)
 				}
 			}
-			// Docker-managed system mount channels are not checkout identity targets.
-			if m.Target != nil {
-				for _, system := range []string{"/proc", "/sys", "/dev", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"} {
-					if mountRelation(path.Clean(*m.Target), system) != "outside" {
-						return fmt.Errorf("checkout target overlaps Docker-managed system paths")
-					}
+			for _, dest := range topmostDestinations(outsideDests) {
+				if err := validateCheckoutDest(dest, mounts, owner, false); err != nil {
+					return err
 				}
+			}
+			continue
+		}
+		// Unmanaged container without a configured root target: zero-bind
+		// sidecars (e.g. Redis) pass, and subdirectory-bind sidecars (e.g.
+		// Tailwind watchers) must satisfy the same overlay/system-path rules on
+		// each topmost owner-checkout bind destination.
+		if !hasBind {
+			continue
+		}
+		for _, dest := range topmostDestinations(ownerDests) {
+			if err := validateCheckoutDest(dest, mounts, owner, false); err != nil {
+				return err
 			}
 		}
 	}

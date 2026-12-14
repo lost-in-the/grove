@@ -129,8 +129,17 @@ func reconcileGitWitness(ctx context.Context, source string) (string, string, er
 	}
 	root, err := reconcileGitPath(ctx, dir, "--show-toplevel")
 	if err != nil {
-		if e, ok := err.(*exec.ExitError); ok && strings.Contains(string(e.Stderr), "not a git repository") {
-			return "", "", nil
+		if e, ok := err.(*exec.ExitError); ok {
+			stderr := string(e.Stderr)
+			if strings.Contains(stderr, "not a git repository") {
+				return "", "", nil
+			}
+			if strings.Contains(stderr, "must be run in a work tree") {
+				common, commonErr := reconcileGitPath(ctx, dir, "--git-common-dir")
+				if commonErr == nil && common != "" {
+					return "", common, nil
+				}
+			}
 		}
 		return "", "", err
 	}
@@ -272,7 +281,13 @@ func classifyReconciliation(ctx context.Context, s *reconcileSnapshot, inventory
 							differentWitness = true
 						}
 					}
-					if source.State != "known" {
+					if source.State == "vm_host_service" {
+						if targetKnown && fact.Relation != "outside" {
+							completePaths = false
+							newRoute = false
+							add("source_unknown", "VM host-service bind overlaps configured checkout target")
+						}
+					} else if source.State != "known" {
 						completePaths = false
 						newRoute = false
 						if source.State == "absent" && targetKnown && s.explicitTarget(fact.Service) && fact.Relation == "outside" {
