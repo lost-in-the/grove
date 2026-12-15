@@ -13,9 +13,9 @@ Read this file when you need the complete command surface including rarely-used 
 | `grove here` | `h` | ✓ | — | Current worktree status (name, branch, SHA, changes, tmux, agent slot) |
 | `grove context` | — | ✓ | — | Rich status: ahead/behind, stash count, recent commits, tracking branch |
 | `grove test <name>` | `tt` | — | — | Run tests in another worktree; args after `--` are passed to test runner |
-| `grove ps` | `agent-status` | ✓ | — | List active isolated Docker slots (slot, worktree, compose project, URL) |
+| `grove ps` | `agent-status` | ✓ | — | List active isolated Docker slots (`slot`, `worktree`, `compose_project`, `url`, `running`, `containers`) |
 | `grove up` | `u` | — | ✓ | Bring the stack to the worktree you are in; `--isolated` for an agent stack (slot auto-allocated) |
-| `grove down` | `do` | — | ✓ | Stop Docker stack; detects and stops this worktree's isolated stack |
+| `grove down [worktree]` | `do` | — | ✓ | Stop Docker stack; detects this worktree's isolated stack or targets `[worktree]` from any checkout |
 | `grove rm [name]` | `remove`, `delete` | — | ✓ | Remove worktree, branch, tmux session, and Docker stack |
 | `grove doctor [worktree]` | — | — | — | Health check; without arg checks current worktree |
 | `grove adopt [path]` | — | — | ✓ | Bring a raw `git worktree add` worktree under grove management |
@@ -60,7 +60,7 @@ Read this file when you need the complete command surface including rarely-used 
 **`grove up` flags:**
 - `--isolated` — start a separate Docker stack for this agent session with unique port offsets (slot is allocated automatically, numbered from 1)
 
-**`grove down`:** no slot flag; it detects an isolated stack for the current worktree.
+**`grove down [worktree]`:** no `--slot` flag; defaults to the current worktree, or pass `[worktree]` (check `grove down --help` on older builds) to stop and release another worktree's isolated slot from any checkout.
 
 **JSON output:** Commands with `--json` emit structured JSON to stdout. Pipe to `jq` or use the `probe_state.py` helper to get a normalized view across multiple commands.
 

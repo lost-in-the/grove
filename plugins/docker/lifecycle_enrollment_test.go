@@ -65,7 +65,7 @@ func TestVerifyLegacyEnrollment(t *testing.T) {
 				roots[record.Worktree] = append(roots[record.Worktree], t.TempDir())
 				want = "registered Git worktree"
 			}
-			got, err := verifyLegacyEnrollment(record, roots, containers, newAgentExternalStrategy(cfg))
+			got, err := verifyLegacyEnrollment(context.Background(), record, roots, containers, newAgentExternalStrategy(cfg))
 			if want == "" {
 				if err != nil || got != root {
 					t.Fatalf("enrollment: %q %v", got, err)

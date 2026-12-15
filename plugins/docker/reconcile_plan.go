@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -266,7 +267,7 @@ func (s *reconcileSnapshot) slotHold(r SlotInfo) (*reconciliationHold, error) {
 	if err := s.validateHoldTopology(containers, owner); err != nil {
 		return nil, err
 	}
-	if err := validateCheckoutProject(containers, owner, strategy); err != nil {
+	if err := validateCheckoutProject(context.Background(), containers, owner, strategy); err != nil {
 		return nil, err
 	}
 	if project == expected && (r.CheckoutPath == owner || r.CheckoutPath == "" && r.Worktree == filepath.Base(owner)) {

@@ -623,8 +623,9 @@ grove up --isolated          # allocate next available slot
 grove ps                     # table of active stacks
 grove ps --json              # machine-readable
 
-grove down                   # stop the stack (isolated stacks auto-detected from cwd)
-grove ps                     # show running stacks with reference IDs and URLs
+grove down                   # stop the current worktree's stack (isolated stacks auto-detected from cwd)
+grove down <worktree>        # stop and release another worktree's isolated slot from any checkout
+grove ps                     # show active stacks with reference IDs and URLs
 ```
 
 `agent-status` is a back-compat alias for `ps` and still works (`grove agent-status --json`).
@@ -783,9 +784,9 @@ grove up --isolated               # gets slot 2
 
 # Check what's running
 grove ps --json
-# [{"slot":1,"worktree":"agent-task-1","compose_project":"myapp-agent-1","url":"http://localhost:3101"},
-#  {"slot":2,"worktree":"agent-task-2","compose_project":"myapp-agent-2","url":"http://localhost:3102"}]
-# (`url` is omitted when no url_pattern is configured)
+# [{"slot":1,"worktree":"agent-task-1","compose_project":"myapp-agent-1","url":"http://localhost:3101","running":true,"containers":2},
+#  {"slot":2,"worktree":"agent-task-2","compose_project":"myapp-agent-2","url":"http://localhost:3102","running":true,"containers":2}]
+# (`url` is omitted when no url_pattern is configured; `containers` is always present, with 0 for zero-container reservations)
 
 # When done, clean up (run `grove down` inside each worktree — its stack is auto-detected)
 cd ../myapp-agent-task-1

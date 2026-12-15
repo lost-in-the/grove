@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/lost-in-the/grove/internal/config"
 )
@@ -282,7 +283,7 @@ func (p *Plugin) checkoutLifecycle(ctx context.Context, checkout string) (*check
 	if err != nil {
 		return nil, err
 	}
-	if err := validateCheckoutProject(containers, root, s); err != nil {
+	if err := validateCheckoutProject(ctx, containers, root, s); err != nil {
 		return nil, err
 	}
 	plan.containers = len(containers)
@@ -328,7 +329,24 @@ func lifecycleMountTarget(ext *config.ExternalComposeConfig, service string) str
 	return ext.MountDestPath()
 }
 
-func validateCheckoutProject(containers []runtimeContainer, root string, s *agentExternalStrategy) error {
+func isCheckoutSubpath(source, root string) bool {
+	rel, err := filepath.Rel(root, source)
+	if err != nil {
+		return false
+	}
+	if rel == "." {
+		return true
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	if rel == ".git" || strings.HasPrefix(rel, ".git"+string(filepath.Separator)) {
+		return false
+	}
+	return true
+}
+
+func validateCheckoutProject(ctx context.Context, containers []runtimeContainer, root string, s *agentExternalStrategy) error {
 	allowed := map[string]bool{}
 	for _, dir := range []string{s.composePath(), filepath.Dir(s.resolveTemplatePaths()[0])} {
 		canonical, err := filepath.EvalSymlinks(dir)
@@ -346,6 +364,8 @@ func validateCheckoutProject(containers []runtimeContainer, root string, s *agen
 		if service == "" {
 			return fmt.Errorf("container has no compose service identity")
 		}
+		managed := containsString(s.agent.Services, service) || containsString(s.ext.Services, service)
+		explicitTarget := s.ext.MountDests[service] != ""
 		target := lifecycleMountTarget(s.ext, service)
 		if !path.IsAbs(target) || path.Clean(target) != target {
 			return fmt.Errorf("container mount target must be a clean absolute path")
@@ -355,7 +375,17 @@ func validateCheckoutProject(containers []runtimeContainer, root string, s *agen
 				continue
 			}
 			source, err := filepath.EvalSymlinks(mount.Source)
-			if mount.Type != "bind" || err != nil || source != root {
+			if mount.Type != "bind" || err != nil {
+				return fmt.Errorf("compose project mounts another or unverified checkout")
+			}
+			if source == root {
+				continue
+			}
+			if managed || explicitTarget || !isCheckoutSubpath(source, root) {
+				return fmt.Errorf("compose project mounts another or unverified checkout")
+			}
+			gitRoot, _, err := reconcileGitWitness(ctx, source)
+			if err != nil || gitRoot != root {
 				return fmt.Errorf("compose project mounts another or unverified checkout")
 			}
 		}

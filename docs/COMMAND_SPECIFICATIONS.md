@@ -1497,21 +1497,24 @@ Database, network, and volume isolation depend on the template, not `--isolated`
 
 ### grove down
 
-**Purpose:** Stop the stack: this worktree's own stack (local mode) or the one shared stack (external mode).
+**Purpose:** Stop the stack: this worktree's own stack (local mode), the one shared stack (external mode without agent stacks), or a worktree's verified isolated stack (external mode with agent stacks enabled).
 
 **Usage:**
 ```
-grove down
+grove down [worktree]
 
-(no flags — if the worktree has an isolated stack running, it is
-auto-detected and torn down)
+Arguments:
+  worktree    Optional worktree name (short or full) to stop and release its
+              isolated slot from any checkout (defaults to current worktree)
 ```
 
 **External mode without enabled agent stacks:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
 ```
 Stopping the stack. It is on 'main', not here.
 ```
-With the env var unset, or the stack on here, no notice is printed. With agent stacks enabled, the checkout-owned lifecycle rules above apply instead.
+With the env var unset, or the stack on here, no notice is printed.
+
+**External mode with enabled agent stacks:** Checkout-owned lifecycle rules apply. Teardown requires verified checkout ownership and never falls through to stopping the shared stack. Passing `[worktree]` resolves that worktree and stops and releases its isolated slot from any checkout. When a canonical reservation has zero containers (`containers: 0`), `grove down [worktree]` releases the stale slot reservation while retaining stopped intent. A legacy reservation without a verified checkout path and with zero containers is refused; inspect it with `grove reconcile --json`. Repeated teardown is a no-op.
 
 **Output:**
 ```
@@ -1663,7 +1666,13 @@ Flags:
    shown as `held by <compose-project>` instead of being attributed to a worktree here. Occupancy
    includes stopped containers (a pinned `container_name` still conflicts even when exited), so a
    foreign slot whose containers have all exited is shown as `held by <compose-project> (stopped)`
-   rather than looking like a live stack.
+   and recommends running coordinated `grove down` from the checkout that owns that compose project.
+   For this project's non-running slots, human output distinguishes stopped existing-container stacks
+   (`(stopped)`), canonical zero-container stale reservations (`(no containers; stale reservation)`),
+   and legacy zero-container reservations without verified checkout identity
+   (`(no containers; unverified legacy reservation)`). `grove down <worktree>` is suggested only for
+   stopped stacks and canonical stale reservations; unverified legacy reservations point to
+   `grove reconcile --json`.
 
 **Output (Default):**
 ```
@@ -1712,22 +1721,36 @@ To enable, add to .grove/config.toml:
     "worktree": "feature-x",
     "compose_project": "myapp-agent-1",
     "url": "http://localhost:3101",
-    "running": true
+    "running": true,
+    "containers": 2
   },
   {
     "slot": 2,
     "compose_project": "otherapp-agent-2",
     "foreign": true,
-    "running": false
+    "running": false,
+    "containers": 1
+  },
+  {
+    "slot": 3,
+    "worktree": "feature-stale",
+    "compose_project": "myapp-agent-3",
+    "url": "http://localhost:3103",
+    "running": false,
+    "containers": 0
   }
 ]
 ```
 `worktree` and `url` are omitted for slots held by a different grove project (`foreign: true`) —
 grove has no worktree to attribute them to. `running` reflects whether the holding compose project
-has at least one running container right now; `running: false` on a foreign slot means it's held
-only by stopped/exited containers — still occupied (a pinned `container_name` conflicts either
-way) but not a live stack. A local reservation with no containers also has `running: false`
-and appears as stopped in human output.
+has at least one running container right now; `containers` is a non-optional integer count of
+Docker containers currently present for the slot's compose project (`0` when only a local
+reservation exists without containers, `>= 1` when running or stopped containers exist).
+`running: false` with `containers > 0` means stopped/exited containers still occupy the slot
+(a pinned `container_name` conflicts either way). `running: false` with `containers: 0` means a
+local reservation has no containers; canonical reservations can be released with
+`grove down <worktree>`, whereas legacy reservations without a verified checkout path are refused
+by `grove down` and must be inspected with `grove reconcile --json`.
 
 **Edge Cases:**
 
@@ -1736,8 +1759,11 @@ and appears as stopped in human output.
 | Stacks not configured | Human output: help text, exit 0. JSON: error object on stderr, exit 6 |
 | Docker query fails or duplicate owners claim one slot | Nonzero exit; JSON error object on stderr with code/exit 6, no success array |
 | No active stacks | Info message |
+| Own slot with stopped containers (`running: false`, `containers > 0`) | Shown as `(stopped)`; release with `grove down <worktree>` |
+| Own canonical reservation with no containers (`running: false`, `containers: 0`) | Shown as `(no containers; stale reservation)`; release with `grove down <worktree>` |
+| Own legacy reservation without checkout path and no containers (`running: false`, `containers: 0`) | Shown as `(no containers; unverified legacy reservation)`; `grove down` refuses; inspect with `grove reconcile --json` |
 | Slot held by a different grove project's stack at the same `external.path` | Shown as `held by <compose-project>`, not attributed to a worktree here |
-| Slot held by a different grove project's stack, but its containers have all exited | Shown as `held by <compose-project> (stopped)`; still excluded from allocation |
+| Slot held by a different grove project's stack, but its containers have all exited | Shown as `held by <compose-project> (stopped)`; still excluded from allocation; release via coordinated `grove down` from the owning checkout |
 
 **Exit Codes:**
 - 0: Success
