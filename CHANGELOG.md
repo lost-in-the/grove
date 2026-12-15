@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `grove down [worktree]` now accepts an optional worktree name to stop and release another worktree's verified isolated slot from any checkout.
+- `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations with no containers, `>= 1` when running or stopped containers exist).
+
+### Fixed
+- Reconciliation hold topology and final checkout-project validation now allow Docker Desktop/OrbStack VM host-service sockets (`/run/host-services/*.sock`), foreign Git metadata binds, zero-bind sidecars, and unmanaged same-checkout subdirectory sidecars (including at the default `/app` target) without weakening managed root, configured per-service root, foreign-checkout, overlay, or ownership refusal checks.
+- `grove ps` human output now distinguishes stopped existing-container stacks (`(stopped)`), canonical zero-container stale reservations (`(no containers; stale reservation)`), and unverified legacy zero-container reservations (`(no containers; unverified legacy reservation)`). It no longer suggests `grove down` for unverified legacy zero-container reservations (pointing to `grove reconcile --json` instead), and recommends coordinated `grove down` from the owning checkout for stopped foreign stacks rather than raw `docker compose` removal.
+
 ## [0.12.0] - 2026-12-03
 
 > **Upgrading:** Two behavior changes to note before upgrading. First, **`grove to` and `grove last` no longer touch the Docker stack** (`[switch] container_switch` now defaults to `"off"`): run `grove up`, pass `--up` (`-u`), or set `[switch] container_switch = "auto"` to restore the previous behavior. Second, **worktree creation/adoption is stricter**: `grove new`, `spawn`, `open`, `fork`, `fetch`, and `adopt` now exit 14 if a configured `copy_files` or `symlink_files` entry fails, and config load errors stop creation instead of falling back to defaults. In external Docker mode with isolated stacks (`[plugins.docker.external.agent]`), `grove up` / `grove down` now use verified checkout-owned lifecycle (never falling through to shared teardown), and `grove ps` exits nonzero (exit 6 in `--json`) on discovery failures. Highlights: **verified checkout runtime stack** (`grove capabilities --json`, `grove resolve --json`, `grove identity --json`, `grove reconcile --json`, coordinated lifecycle transactions, and opt-in named routing), **full-screen PR review** and **local diff (`g d`)** in the redesigned TUI dashboard, and **Go 1.26** is now required when building from source.

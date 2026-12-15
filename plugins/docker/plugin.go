@@ -246,13 +246,14 @@ var ErrAgentStackNotConfigured = errors.New("agent stack not configured")
 // this grove project's own slot records with ground-truth container
 // occupancy discovered across the shared external compose stack (#147).
 type StackSlotStatus struct {
-	URL        string
-	Slot       int
-	Worktree   string // this project's worktree name; empty when the slot isn't attributed to this project
-	Project    string // compose project currently holding the slot (may belong to a different grove project)
-	Foreign    bool   // true when Project belongs to a different grove project than this one
-	Running    bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
-	Containers int    // number of Docker containers currently present for Project (0 for a reservation with no containers)
+	URL          string
+	Slot         int
+	Worktree     string // this project's worktree name; empty when the slot isn't attributed to this project
+	CheckoutPath string // canonical checkout path from local slot record, if verified
+	Project      string // compose project currently holding the slot (may belong to a different grove project)
+	Foreign      bool   // true when Project belongs to a different grove project than this one
+	Running      bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
+	Containers   int    // number of Docker containers currently present for Project (0 for a reservation with no containers)
 }
 
 // ListStackSlots returns the resolved state of every occupied agent slot for
@@ -334,10 +335,12 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 			status.Containers = occupant.Containers
 			if haveLocal {
 				status.Worktree = rec.Worktree
+				status.CheckoutPath = rec.CheckoutPath
 			}
 		case haveLocal:
 			// Docker confirmed no containers for this local reservation.
 			status.Worktree = rec.Worktree
+			status.CheckoutPath = rec.CheckoutPath
 			status.Project = ownProject
 			status.Running = false
 			status.Containers = 0

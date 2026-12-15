@@ -104,55 +104,67 @@ Examples:
 			maxSlots = cfg.Plugins.Docker.External.Agent.MaxSlots
 		}
 
-		cli.Header(w, "STACKS (%d/%d)", len(slots), maxSlots)
-
-		var ownStopped []string
-		var foreignStopped []string
-		for _, s := range slots {
-			if s.Foreign {
-				if !s.Running {
-					// Held only by stopped/exited containers — still blocks
-					// this project from using the slot (a pinned
-					// container_name conflicts either way), but it isn't a
-					// live stack, so don't imply otherwise.
-					cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, s.Project)
-					if s.Project != "" {
-						foreignStopped = append(foreignStopped, s.Project)
-					}
-				} else {
-					cli.Bold(w, "  #%d  held by %s", s.Slot, s.Project)
-				}
-				continue
-			}
-			if !s.Running {
-				if s.Containers == 0 {
-					cli.Bold(w, "  #%d  %s (no containers; stale reservation)", s.Slot, s.Worktree)
-				} else {
-					cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
-				}
-				if s.Worktree != "" {
-					ownStopped = append(ownStopped, s.Worktree)
-				}
-				continue
-			}
-			url := s.URL
-			if url != "" {
-				cli.Bold(w, "  #%d  %-16s %s", s.Slot, s.Worktree, url)
-			} else {
-				cli.Bold(w, "  #%d  %s", s.Slot, s.Worktree)
-			}
-		}
-
-		if len(ownStopped) > 0 || len(foreignStopped) > 0 {
-			cli.Faint(w, "")
-			if len(ownStopped) > 0 {
-				cli.Faint(w, "Release stopped/stale slot: grove down %s", ownStopped[0])
-			}
-			if len(foreignStopped) > 0 {
-				cli.Faint(w, "Remove stopped foreign stack: docker compose -p %s down", foreignStopped[0])
-			}
-		}
-
+		renderPsSlots(w, slots, maxSlots)
 		return nil
 	},
+}
+
+func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) {
+	cli.Header(w, "STACKS (%d/%d)", len(slots), maxSlots)
+
+	var ownStopped []string
+	var legacyEmpty []string
+	var foreignStopped []string
+	for _, s := range slots {
+		if s.Foreign {
+			if !s.Running {
+				// Held only by stopped/exited containers — still blocks
+				// this project from using the slot (a pinned
+				// container_name conflicts either way), but it isn't a
+				// live stack, so don't imply otherwise.
+				cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, s.Project)
+				if s.Project != "" {
+					foreignStopped = append(foreignStopped, s.Project)
+				}
+			} else {
+				cli.Bold(w, "  #%d  held by %s", s.Slot, s.Project)
+			}
+			continue
+		}
+		if !s.Running {
+			if s.Containers == 0 {
+				if s.CheckoutPath == "" {
+					cli.Bold(w, "  #%d  %s (no containers; unverified legacy reservation)", s.Slot, s.Worktree)
+					legacyEmpty = append(legacyEmpty, s.Worktree)
+					continue
+				}
+				cli.Bold(w, "  #%d  %s (no containers; stale reservation)", s.Slot, s.Worktree)
+			} else {
+				cli.Bold(w, "  #%d  %s (stopped)", s.Slot, s.Worktree)
+			}
+			if s.Worktree != "" {
+				ownStopped = append(ownStopped, s.Worktree)
+			}
+			continue
+		}
+		url := s.URL
+		if url != "" {
+			cli.Bold(w, "  #%d  %-16s %s", s.Slot, s.Worktree, url)
+		} else {
+			cli.Bold(w, "  #%d  %s", s.Slot, s.Worktree)
+		}
+	}
+
+	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 {
+		cli.Faint(w, "")
+		if len(ownStopped) > 0 {
+			cli.Faint(w, "Release stopped/stale slot: grove down %s", ownStopped[0])
+		}
+		if len(legacyEmpty) > 0 {
+			cli.Faint(w, "Unverified legacy reservation cannot be released by grove down; inspect with: grove reconcile --json")
+		}
+		if len(foreignStopped) > 0 {
+			cli.Faint(w, "Release stopped foreign slot: run 'grove down' from the checkout that owns %s", foreignStopped[0])
+		}
+	}
 }

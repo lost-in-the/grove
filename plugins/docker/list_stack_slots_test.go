@@ -224,3 +224,37 @@ func TestListStackSlots_MixedRunningAndExitedForeignSlotReportsRunning(t *testin
 		t.Errorf("ListStackSlots()[0].Running = false, want true — one container in the project is still running")
 	}
 }
+
+func TestListStackSlots_PreservesCheckoutPathForCanonicalVsLegacy(t *testing.T) {
+	composePath := t.TempDir()
+	cfg := newTestAgentConfigWithSlots(t, "myapp", composePath)
+
+	slotsFile := filepath.Join(composePath, "agent-stacks", ".slots.json")
+	if err := os.MkdirAll(filepath.Dir(slotsFile), 0755); err != nil {
+		t.Fatal(err)
+	}
+	sm := NewSlotManager(slotsFile, 3)
+	checkout := filepath.Join(t.TempDir(), "myapp-canonical")
+	if _, err := sm.allocateCheckout(checkout, nil); err != nil {
+		t.Fatalf("allocateCheckout() error = %v", err)
+	}
+	if _, err := sm.Allocate("myapp-legacy"); err != nil {
+		t.Fatalf("Allocate() error = %v", err)
+	}
+
+	writeFakeDocker(t) // no containers
+
+	slots, err := ListStackSlots(cfg)
+	if err != nil {
+		t.Fatalf("ListStackSlots() error = %v", err)
+	}
+	if len(slots) != 2 {
+		t.Fatalf("ListStackSlots() = %+v, want 2 entries", slots)
+	}
+	if slots[0].CheckoutPath != checkout || slots[0].Containers != 0 {
+		t.Errorf("slot 1 = %+v, want CheckoutPath=%q Containers=0", slots[0], checkout)
+	}
+	if slots[1].CheckoutPath != "" || slots[1].Containers != 0 {
+		t.Errorf("slot 2 = %+v, want empty CheckoutPath Containers=0", slots[1])
+	}
+}

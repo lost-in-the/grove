@@ -182,6 +182,33 @@ func TestReconcileHoldWithZeroBindAndSubdirectorySidecars(t *testing.T) {
 	}
 }
 
+func TestReconcileHoldWithUnmanagedSubdirectoryAtDefaultTarget(t *testing.T) {
+	f := newReconciliationFixture(t)
+	owner := f.worktree(t, "actual")
+	appSubdir := filepath.Join(owner, "app")
+	if err := os.MkdirAll(appSubdir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+
+	app := f.container("historical-agent-1", owner, "app-1", true)
+
+	watcher := f.container("historical-agent-1", owner, "watcher-1", true)
+	watcher.Config.Labels["com.docker.compose.service"] = "asset_watcher"
+	watcher.Mounts = []runtimeMount{
+		{Type: "bind", Source: appSubdir, Destination: "/app"},
+	}
+
+	f.containers(t, app, watcher)
+
+	p := f.diagnose(t)
+	a := actionKind(t, p, "hold_conflict")
+	if _, err := ApplyReconciliation(context.Background(), f.repo, p, []string{a.ID}); err != nil {
+		t.Fatalf("ApplyReconciliation failed: %v", err)
+	}
+}
+
 func TestReconcileHoldSidecarRefusals(t *testing.T) {
 	t.Run("foreign-subdirectory-bind", func(t *testing.T) {
 		f := newReconciliationFixture(t)
@@ -282,6 +309,103 @@ func TestReconcileHoldSidecarRefusals(t *testing.T) {
 		p := f.diagnose(t)
 		if len(p.Actions) != 0 {
 			t.Fatalf("expected managed container binding foreign checkout outside target to be refused, got %+v", p.Actions)
+		}
+	})
+
+	t.Run("foreign-subdirectory-at-default-target", func(t *testing.T) {
+		f := newReconciliationFixture(t)
+		owner := f.worktree(t, "actual")
+		foreign := f.worktree(t, "other")
+		foreignSubdir := filepath.Join(foreign, "app")
+		if err := os.MkdirAll(foreignSubdir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+		app := f.container("historical-agent-1", owner, "app-1", true)
+		sidecar := f.container("historical-agent-1", owner, "tw-1", true)
+		sidecar.Config.Labels["com.docker.compose.service"] = "asset_watcher"
+		sidecar.Mounts = []runtimeMount{{Type: "bind", Source: foreignSubdir, Destination: "/app"}}
+		f.containers(t, app, sidecar)
+
+		p := f.diagnose(t)
+		if len(p.Actions) != 0 {
+			t.Fatalf("expected foreign subdirectory sidecar at /app to be refused, got %+v", p.Actions)
+		}
+	})
+
+	t.Run("sidecar-ancestor-overlay-at-default-target", func(t *testing.T) {
+		f := newReconciliationFixture(t)
+		owner := f.worktree(t, "actual")
+		appSubdir := filepath.Join(owner, "app")
+		if err := os.MkdirAll(appSubdir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+		app := f.container("historical-agent-1", owner, "app-1", true)
+		sidecar := f.container("historical-agent-1", owner, "tw-1", true)
+		sidecar.Config.Labels["com.docker.compose.service"] = "asset_watcher"
+		sidecar.Mounts = []runtimeMount{
+			{Type: "bind", Source: appSubdir, Destination: "/app"},
+			{Type: "tmpfs", Destination: "/"},
+		}
+		f.containers(t, app, sidecar)
+
+		p := f.diagnose(t)
+		if len(p.Actions) != 0 {
+			t.Fatalf("expected sidecar ancestor overlay at /app to be refused, got %+v", p.Actions)
+		}
+	})
+
+	t.Run("sidecar-only-at-default-target", func(t *testing.T) {
+		f := newReconciliationFixture(t)
+		owner := f.worktree(t, "actual")
+		appSubdir := filepath.Join(owner, "app")
+		if err := os.MkdirAll(appSubdir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+		sidecar := f.container("historical-agent-1", owner, "tw-1", true)
+		sidecar.Config.Labels["com.docker.compose.service"] = "asset_watcher"
+		sidecar.Mounts = []runtimeMount{{Type: "bind", Source: appSubdir, Destination: "/app"}}
+		f.containers(t, sidecar)
+
+		p := f.diagnose(t)
+		if len(p.Actions) != 0 {
+			t.Fatalf("expected sidecar-only stack at /app without managed root owner to be refused, got %+v", p.Actions)
+		}
+	})
+
+	t.Run("managed-subdirectory-at-default-target", func(t *testing.T) {
+		f := newReconciliationFixture(t)
+		owner := f.worktree(t, "actual")
+		appSubdir := filepath.Join(owner, "app")
+		if err := os.MkdirAll(appSubdir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+		app := f.container("historical-agent-1", owner, "app-1", true)
+		app.Mounts = []runtimeMount{{Type: "bind", Source: appSubdir, Destination: "/app"}}
+		f.containers(t, app)
+
+		p := f.diagnose(t)
+		if len(p.Actions) != 0 {
+			t.Fatalf("expected managed service mounting subdirectory at /app to be refused, got %+v", p.Actions)
+		}
+	})
+
+	t.Run("sidecar-git-metadata-at-default-target", func(t *testing.T) {
+		f := newReconciliationFixture(t)
+		owner := f.worktree(t, "actual")
+		f.records(t, []SlotInfo{{Slot: 1, Worktree: "historical-name"}}, nil)
+		app := f.container("historical-agent-1", owner, "app-1", true)
+		sidecar := f.container("historical-agent-1", owner, "tw-1", true)
+		sidecar.Config.Labels["com.docker.compose.service"] = "asset_watcher"
+		sidecar.Mounts = []runtimeMount{{Type: "bind", Source: filepath.Join(owner, ".git"), Destination: "/app"}}
+		f.containers(t, app, sidecar)
+
+		p := f.diagnose(t)
+		if len(p.Actions) != 0 {
+			t.Fatalf("expected sidecar mounting .git at /app to be refused, got %+v", p.Actions)
 		}
 	})
 }

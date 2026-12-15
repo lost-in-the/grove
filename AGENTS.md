@@ -69,7 +69,7 @@ export GROVE_TUI=0               # disable dashboard; bare `grove` prints usage
 | `grove test <name>` | Run configured tests in another worktree without switching (aliases: `tt`) | — | — |
 | `grove ps` | List active isolated Docker slots (aliases: `agent-status`) | ✓ | — |
 | `grove up` | Bring the stack to the worktree you are in; `--isolated` for per-agent stacks (aliases: `u`) | — | ✓ |
-| `grove down` | Stop Docker stack; isolated stacks are auto-detected | — | ✓ |
+| `grove down [worktree]` | Stop Docker stack; isolated stacks are auto-detected or targeted by worktree name | — | ✓ |
 | `grove rm [name]` | Remove worktree + branch + tmux + Docker (aliases: `remove`, `delete`) | — | ✓ |
 | `grove doctor [worktree]` | Health check; inspect output before `grove new` in unknown repos | — | — |
 
@@ -154,7 +154,7 @@ For parallel agents on the same repository, each needs an isolated Docker stack 
 unique port offsets:
 
 ```bash
-grove ps --json                     # discover active slots: [{slot, worktree, compose_project, url}]
+grove ps --json                     # discover active slots: [{slot, worktree, compose_project, url, running, containers}]
 grove up --isolated                 # start an isolated stack (auto-allocates a slot)
 # ... work in this worktree ...
 grove down                          # release the stack (isolated stacks auto-detected)

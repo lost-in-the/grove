@@ -29,12 +29,13 @@ grove up --detach=false  # Bring the stack up in the foreground
 **Options:**
 - `-d, --detach` - Run containers in the background (default: true)
 
-### `grove down`
+### `grove down [worktree]`
 
-Stop the stack. In external mode this stops the one shared stack and, when it is on another worktree, says so first.
+Stop the stack. In external mode without agent stacks, this stops the one shared stack and, when it is on another worktree, says so first. With agent stacks enabled, passing `[worktree]` stops and releases that worktree's isolated slot from any checkout.
 
 ```bash
-grove down   # Stop all containers
+grove down                # Stop the current worktree's stack
+grove down feature-auth   # Stop and release feature-auth's isolated slot
 ```
 
 ### `grove logs [service]`
@@ -88,8 +89,14 @@ grove up --isolated          # Allocate the lowest free slot and start services
 
 Discovery includes running and stopped containers labeled with the external root or
 the first template's directory. `grove ps` and isolated startup fail when Docker
-cannot be queried or multiple Compose projects claim one slot. A local reservation
-without containers is reported as stopped; it is not evidence of a running stack.
+cannot be queried or multiple Compose projects claim one slot. `grove ps --json`
+always reports a non-optional `containers` count alongside `running`, distinguishing
+stopped existing-container stacks (`running: false`, `containers > 0`) from local
+reservations with no containers (`running: false`, `containers: 0`). In human output,
+canonical zero-container reservations appear as stale and can be released with
+`grove down <worktree>`, whereas legacy zero-container reservations without a verified
+checkout path are refused by `grove down` and point to `grove reconcile --json`.
+Stopped foreign stacks recommend running coordinated `grove down` from the owning checkout.
 
 CLI `up` resumes verified checkout-owned isolated intent even in fresh processes.
 CLI `down` requires verified isolated ownership when agent stacks are enabled,
@@ -115,6 +122,7 @@ grove agent-status --json    # Machine-readable JSON output
 
 ```bash
 grove down                   # Auto-detects and stops the current worktree's stack
+grove down feature-auth      # Stops and releases feature-auth's isolated slot from any checkout
 ```
 
 #### Configuration

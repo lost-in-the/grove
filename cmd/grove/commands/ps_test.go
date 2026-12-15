@@ -1,9 +1,13 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/lost-in-the/grove/internal/cli"
+	"github.com/lost-in-the/grove/plugins/docker"
 )
 
 func TestPsCmd(t *testing.T) {
@@ -124,4 +128,94 @@ func TestPsSlotOutput_StoppedForeignSlotReportsRunningFalse(t *testing.T) {
 	if !strings.Contains(got, `"running":false`) {
 		t.Errorf("Marshal() = %s, want running:false for a stopped foreign slot", got)
 	}
+	if !strings.Contains(got, `"containers":0`) {
+		t.Errorf("Marshal() = %s, want non-optional containers:0", got)
+	}
+}
+
+func TestRenderPsSlots_Hints(t *testing.T) {
+	t.Run("legacy zero-container reservation does not suggest grove down", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       1,
+				Worktree:   "myapp-legacy",
+				Project:    "myapp-agent-1",
+				Running:    false,
+				Containers: 0,
+			},
+		}, 5)
+		out := buf.String()
+		if strings.Contains(out, "grove down myapp-legacy") {
+			t.Errorf("legacy zero-container output must not suggest grove down:\n%s", out)
+		}
+		if !strings.Contains(out, "grove reconcile --json") {
+			t.Errorf("legacy zero-container output should point to grove reconcile --json:\n%s", out)
+		}
+	})
+
+	t.Run("canonical zero-container stale reservation suggests grove down", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:         1,
+				Worktree:     "myapp-feature",
+				CheckoutPath: "/workspace/myapp-feature",
+				Project:      "myapp-agent-1",
+				Running:      false,
+				Containers:   0,
+			},
+		}, 5)
+		out := buf.String()
+		if !strings.Contains(out, "(no containers; stale reservation)") {
+			t.Errorf("canonical zero-container output missing stale reservation label:\n%s", out)
+		}
+		if !strings.Contains(out, "grove down myapp-feature") {
+			t.Errorf("canonical zero-container output should suggest grove down:\n%s", out)
+		}
+	})
+
+	t.Run("stopped own stack with existing containers suggests grove down", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       2,
+				Worktree:   "myapp-stopped",
+				Project:    "myapp-agent-2",
+				Running:    false,
+				Containers: 2,
+			},
+		}, 5)
+		out := buf.String()
+		if !strings.Contains(out, "(stopped)") {
+			t.Errorf("stopped own stack output missing (stopped) label:\n%s", out)
+		}
+		if !strings.Contains(out, "grove down myapp-stopped") {
+			t.Errorf("stopped own stack output should suggest grove down:\n%s", out)
+		}
+	})
+
+	t.Run("stopped foreign stack recommends coordinated grove down from owning checkout", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       3,
+				Project:    "otherapp-agent-3",
+				Foreign:    true,
+				Running:    false,
+				Containers: 1,
+			},
+		}, 5)
+		out := buf.String()
+		if strings.Contains(out, "docker compose -p") {
+			t.Errorf("stopped foreign stack output must not suggest raw docker compose down:\n%s", out)
+		}
+		if !strings.Contains(out, "grove down") || !strings.Contains(out, "otherapp-agent-3") {
+			t.Errorf("stopped foreign stack output should recommend coordinated grove down for owning checkout:\n%s", out)
+		}
+	})
 }

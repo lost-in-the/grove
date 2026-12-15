@@ -321,7 +321,7 @@ Requires `gh` CLI (installed and authenticated to your repo).
 | Command | What it does |
 |---------|-------------|
 | `grove up` | Bring the stack to this worktree |
-| `grove down` | Stop the stack |
+| `grove down [worktree]` | Stop the stack (or release a named worktree's isolated slot) |
 | `grove logs [service]` | Tail the stack's logs (one service, or all) |
 | `grove kick [service]` | Kick (restart) the stack's services |
 | `grove up --isolated` | Start an isolated Docker stack (for parallel agent use) |
@@ -499,8 +499,8 @@ Multiple agents, each with their own Docker stack and port offsets. No conflicts
 
 ```bash
 grove up --isolated      # allocate next available slot
-grove ps --json          # see all running stacks
-grove down               # stop the current worktree's isolated stack
+grove ps --json          # see all active stacks (with running state and container counts)
+grove down [worktree]    # stop this worktree's isolated stack, or release another worktree's slot
 ```
 
 ```toml
