@@ -117,6 +117,7 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 	var ownStopped []string
 	var legacyEmpty []string
 	var foreignStopped []string
+	var heldStopped []string
 	hasEmptyHold := false
 	for _, s := range slots {
 		if s.Foreign {
@@ -136,11 +137,16 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 				// live stack, so don't imply otherwise.
 				if s.Held {
 					cli.Bold(w, "  #%d  held by %s (stopped; reconciliation hold)", s.Slot, holder)
+					if s.Project != "" {
+						heldStopped = append(heldStopped, s.Project)
+					} else {
+						hasEmptyHold = true
+					}
 				} else {
 					cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, holder)
-				}
-				if s.Project != "" {
-					foreignStopped = append(foreignStopped, s.Project)
+					if s.Project != "" {
+						foreignStopped = append(foreignStopped, s.Project)
+					}
 				}
 			} else if s.Held {
 				cli.Bold(w, "  #%d  held by %s (reconciliation hold)", s.Slot, holder)
@@ -173,7 +179,7 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 		}
 	}
 
-	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 || hasEmptyHold {
+	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 || len(heldStopped) > 0 || hasEmptyHold {
 		cli.Faint(w, "")
 		if len(ownStopped) > 0 {
 			cli.Faint(w, "Release stopped/stale slot: grove down %s", shellSingleQuote(ownStopped[0]))
@@ -183,6 +189,9 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 		}
 		if hasEmptyHold {
 			cli.Faint(w, "Retire reconciliation hold: inspect with: grove reconcile --json")
+		}
+		if len(heldStopped) > 0 {
+			cli.Faint(w, "Reconciliation hold with stopped containers: remove %s from its owning checkout, then retire the hold via: grove reconcile --json", heldStopped[0])
 		}
 		if len(foreignStopped) > 0 {
 			cli.Faint(w, "Release stopped foreign slot: run 'grove down' from the checkout that owns %s", foreignStopped[0])

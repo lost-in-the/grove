@@ -243,7 +243,7 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		}
 	})
 
-	t.Run("reconciliation hold with stopped container keeps holder and notes hold", func(t *testing.T) {
+	t.Run("reconciliation hold with stopped container distinguishes container removal from retiring the hold", func(t *testing.T) {
 		var buf bytes.Buffer
 		w := cli.NewWriter(&buf, false)
 		renderPsSlots(w, []docker.StackSlotStatus{
@@ -259,6 +259,12 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		out := buf.String()
 		if !strings.Contains(out, "#4  held by otherapp-agent-4 (stopped; reconciliation hold)") {
 			t.Errorf("stopped reconciliation hold missing holder/hold label:\n%s", out)
+		}
+		if strings.Contains(out, "Release stopped foreign slot:") {
+			t.Errorf("stopped reconciliation hold must not claim grove down alone releases the slot:\n%s", out)
+		}
+		if !strings.Contains(out, "otherapp-agent-4") || !strings.Contains(out, "retire the hold via: grove reconcile --json") {
+			t.Errorf("stopped reconciliation hold should distinguish container cleanup from retiring the hold via grove reconcile --json:\n%s", out)
 		}
 	})
 
