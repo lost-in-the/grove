@@ -40,10 +40,31 @@ func downTestEnv(shimDir, logFile string) []string {
 	)
 }
 
+func unsetGitEnv(t *testing.T) {
+	t.Helper()
+	saved := map[string]string{}
+	for _, entry := range os.Environ() {
+		key, val, ok := strings.Cut(entry, "=")
+		if !ok || !strings.HasPrefix(key, "GIT_") {
+			continue
+		}
+		saved[key] = val
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatalf("unset %s: %v", key, err)
+		}
+	}
+	t.Cleanup(func() {
+		for key, val := range saved {
+			_ = os.Setenv(key, val)
+		}
+	})
+}
+
 func TestDownNamedRefusedWithoutIsolatedConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell docker shim")
 	}
+	unsetGitEnv(t)
 
 	binary := buildDownTestBinary(t)
 
@@ -175,6 +196,66 @@ mode = "local"
 			}
 		})
 	}
+}
+
+func TestDownNamedRefusedWithoutIsolatedConfig_HostileGitEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell docker shim")
+	}
+
+	hostileDir := t.TempDir()
+	sentinelIndex := filepath.Join(hostileDir, "sentinel-index")
+	const sentinelContent = "DO-NOT-TOUCH-SENTINEL\n"
+	testhelper.WriteFile(t, sentinelIndex, sentinelContent)
+
+	hostileVars := map[string]string{
+		"GIT_INDEX_FILE":                   sentinelIndex,
+		"GIT_DIR":                          filepath.Join(hostileDir, "nonexistent.git"),
+		"GIT_WORK_TREE":                    filepath.Join(hostileDir, "nonexistent-worktree"),
+		"GIT_COMMON_DIR":                   filepath.Join(hostileDir, "nonexistent-common.git"),
+		"GIT_OBJECT_DIRECTORY":             filepath.Join(hostileDir, "nonexistent-objects"),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES": filepath.Join(hostileDir, "nonexistent-alt-objects"),
+	}
+
+	// Subcase 1: GIT_INDEX_FILE sentinel alone (reaches SetupRailsFixtureWithWorktrees even without GIT_DIR).
+	t.Run("external index sentinel only", func(t *testing.T) {
+		t.Setenv("GIT_INDEX_FILE", sentinelIndex)
+
+		t.Run("down", TestDownNamedRefusedWithoutIsolatedConfig)
+
+		got, err := os.ReadFile(sentinelIndex)
+		if err != nil {
+			t.Fatalf("read sentinel index: %v", err)
+		}
+		if string(got) != sentinelContent {
+			t.Fatalf("sentinel index was modified: got %q, want %q", string(got), sentinelContent)
+		}
+		if gotEnv, ok := os.LookupEnv("GIT_INDEX_FILE"); !ok || gotEnv != sentinelIndex {
+			t.Errorf("GIT_INDEX_FILE not restored after test: got (%q, %v), want (%q, true)", gotEnv, ok, sentinelIndex)
+		}
+	})
+
+	// Subcase 2: full repository-location override set (dir/worktree/common/index/objects).
+	t.Run("full repo-location overrides", func(t *testing.T) {
+		for k, v := range hostileVars {
+			t.Setenv(k, v)
+		}
+
+		t.Run("down", TestDownNamedRefusedWithoutIsolatedConfig)
+
+		got, err := os.ReadFile(sentinelIndex)
+		if err != nil {
+			t.Fatalf("read sentinel index: %v", err)
+		}
+		if string(got) != sentinelContent {
+			t.Fatalf("sentinel index was modified: got %q, want %q", string(got), sentinelContent)
+		}
+		for k, want := range hostileVars {
+			if gotEnv, ok := os.LookupEnv(k); !ok || gotEnv != want {
+				t.Errorf("%s not restored after test: got (%q, %v), want (%q, true)", k, gotEnv, ok, want)
+			}
+		}
+	})
 }
 
 func TestSharedStackDownNotice(t *testing.T) {
