@@ -252,6 +252,7 @@ type StackSlotStatus struct {
 	CheckoutPath string // canonical checkout path from local slot record, if verified
 	Project      string // compose project currently holding the slot (may belong to a different grove project)
 	Foreign      bool   // true when Project belongs to a different grove project than this one
+	Held         bool   // true when the slot is set aside by a reconciliation hold
 	Running      bool   // true when Project has at least one running container right now; false includes stopped containers and local reservations without containers
 	Containers   int    // number of Docker containers currently present for Project (0 for a reservation with no containers)
 }
@@ -312,6 +313,7 @@ func ListStackSlots(cfg *config.Config) ([]StackSlotStatus, error) {
 		switch {
 		case tx.held(slot, ownProject):
 			status.Foreign = true
+			status.Held = true
 			status.Running = seen && occupant.Running
 			if seen {
 				status.Project = occupant.Project

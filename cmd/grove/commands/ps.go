@@ -20,6 +20,7 @@ type psSlotOutput struct {
 	Project    string `json:"compose_project,omitempty"`
 	URL        string `json:"url,omitempty"`
 	Foreign    bool   `json:"foreign,omitempty"`
+	Held       bool   `json:"held,omitempty"`
 	Running    bool   `json:"running"`
 	Containers int    `json:"containers"`
 }
@@ -81,6 +82,7 @@ Examples:
 					Name:       s.Worktree,
 					Project:    s.Project,
 					Foreign:    s.Foreign,
+					Held:       s.Held,
 					Running:    s.Running,
 					Containers: s.Containers,
 				}
@@ -115,19 +117,35 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 	var ownStopped []string
 	var legacyEmpty []string
 	var foreignStopped []string
+	hasEmptyHold := false
 	for _, s := range slots {
 		if s.Foreign {
+			if s.Held && s.Project == "" {
+				cli.Bold(w, "  #%d  reconciliation hold (no containers)", s.Slot)
+				hasEmptyHold = true
+				continue
+			}
+			holder := s.Project
+			if holder == "" {
+				holder = "foreign stack"
+			}
 			if !s.Running {
 				// Held only by stopped/exited containers — still blocks
 				// this project from using the slot (a pinned
 				// container_name conflicts either way), but it isn't a
 				// live stack, so don't imply otherwise.
-				cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, s.Project)
+				if s.Held {
+					cli.Bold(w, "  #%d  held by %s (stopped; reconciliation hold)", s.Slot, holder)
+				} else {
+					cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, holder)
+				}
 				if s.Project != "" {
 					foreignStopped = append(foreignStopped, s.Project)
 				}
+			} else if s.Held {
+				cli.Bold(w, "  #%d  held by %s (reconciliation hold)", s.Slot, holder)
 			} else {
-				cli.Bold(w, "  #%d  held by %s", s.Slot, s.Project)
+				cli.Bold(w, "  #%d  held by %s", s.Slot, holder)
 			}
 			continue
 		}
@@ -155,13 +173,16 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 		}
 	}
 
-	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 {
+	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 || hasEmptyHold {
 		cli.Faint(w, "")
 		if len(ownStopped) > 0 {
 			cli.Faint(w, "Release stopped/stale slot: grove down %s", shellSingleQuote(ownStopped[0]))
 		}
 		if len(legacyEmpty) > 0 {
 			cli.Faint(w, "Unverified legacy reservation cannot be released by grove down; inspect with: grove reconcile --json")
+		}
+		if hasEmptyHold {
+			cli.Faint(w, "Retire reconciliation hold: inspect with: grove reconcile --json")
 		}
 		if len(foreignStopped) > 0 {
 			cli.Faint(w, "Release stopped foreign slot: run 'grove down' from the checkout that owns %s", foreignStopped[0])

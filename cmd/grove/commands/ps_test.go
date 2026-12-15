@@ -219,6 +219,49 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		}
 	})
 
+	t.Run("empty reconciliation hold avoids blank holder and points to grove reconcile", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       1,
+				Foreign:    true,
+				Held:       true,
+				Running:    false,
+				Containers: 0,
+			},
+		}, 5)
+		out := buf.String()
+		if strings.Contains(out, "held by  (") {
+			t.Errorf("empty reconciliation hold must not print blank holder:\n%s", out)
+		}
+		if !strings.Contains(out, "#1  reconciliation hold (no containers)") {
+			t.Errorf("empty reconciliation hold missing clear label:\n%s", out)
+		}
+		if !strings.Contains(out, "grove reconcile --json") {
+			t.Errorf("empty reconciliation hold should point to grove reconcile --json:\n%s", out)
+		}
+	})
+
+	t.Run("reconciliation hold with stopped container keeps holder and notes hold", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       4,
+				Project:    "otherapp-agent-4",
+				Foreign:    true,
+				Held:       true,
+				Running:    false,
+				Containers: 2,
+			},
+		}, 5)
+		out := buf.String()
+		if !strings.Contains(out, "#4  held by otherapp-agent-4 (stopped; reconciliation hold)") {
+			t.Errorf("stopped reconciliation hold missing holder/hold label:\n%s", out)
+		}
+	})
+
 	t.Run("shell-safely quotes worktree names in grove down hint", func(t *testing.T) {
 		tests := []struct {
 			name     string
