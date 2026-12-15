@@ -4,11 +4,13 @@
 
 If you discover a security vulnerability in Grove, please report it responsibly.
 
-**Do not open a public GitHub issue for security vulnerabilities.**
+**Do not open a public GitHub issue, pull request, or discussion for security vulnerabilities.**
 
 ### How to Report
 
-Use [GitHub Security Advisories](https://github.com/lost-in-the/grove/security/advisories/new) to privately report the vulnerability.
+Use [GitHub Security Advisories](https://github.com/lost-in-the/grove/security/advisories/new) to privately report the vulnerability. Include the affected Grove version or commit, OS/architecture, minimal reproduction steps, and sanitized configuration or logs (with secrets removed) if applicable.
+
+For non-security bugs, use the public [Bug Report form](https://github.com/lost-in-the/grove/issues/new?template=bug_report.yml).
 
 ### What to Expect
 

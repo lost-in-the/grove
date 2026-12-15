@@ -1,0 +1,106 @@
+name: Bug Report
+description: Report a reproducible bug in Grove
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Fill in the required fields below so maintainers can reproduce and triage the issue without extra round-trips.
+
+        Do not report security vulnerabilities in public issues. Use [Private Vulnerability Reporting](https://github.com/lost-in-the/grove/security/advisories/new) instead.
+
+  - type: input
+    id: grove-version
+    attributes:
+      label: Installed Grove version or commit
+      description: Output of `grove --version`, or the exact git commit SHA if built from source.
+      placeholder: "e.g., grove v0.12.0 (commit abc1234) or built from main at abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: install-method
+    attributes:
+      label: Install method
+      description: How Grove was installed.
+      placeholder: "e.g., Homebrew (lost-in-the/tap/grove), GitHub Release archive, go install, make install"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS, version, and architecture
+      description: Operating system, version, and CPU architecture.
+      placeholder: "e.g., macOS 15.3 (arm64), Ubuntu 24.04 (amd64), Windows 11 24H2 (amd64)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: runtime-versions
+    attributes:
+      label: Relevant Git, multiplexer, shell, and runtime versions
+      description: Include `git --version`, your shell (`zsh`/`bash` version), and any tools involved in the bug (`tmux -V`, `herdr --version`, `docker --version`, `gh --version`, `go version`).
+      placeholder: |
+        git: 2.48.1
+        shell: zsh 5.9
+        tmux: 3.5a (or n/a)
+        herdr: n/a
+        go: go1.26.0 (if built from source)
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Sanitized configuration
+      description: Relevant sections of `.grove/config.toml`, `.grove/hooks.toml`, `.grove/config.local.toml`, or `~/.config/grove/config.toml` with tokens, credentials, and private paths removed. Write `none` if using defaults only.
+      placeholder: |
+        # .grove/config.toml (sanitized) or "none"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal reproducer
+      description: Exact commands or steps to reproduce the bug from a clean state.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What you expected Grove to do.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What Grove actually did.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs and command output
+      description: Relevant error output, `grove doctor` output, or logs with secrets, tokens, and private hostnames removed. Write `none` if there are no logs to include.
+      placeholder: "Paste sanitized output here, or write: none"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Optional context, related public GitHub issues/discussions, or environment notes.
+    validations:
+      required: false

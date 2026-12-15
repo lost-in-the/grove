@@ -1,0 +1,49 @@
+name: Feature Request
+description: Propose a new feature or behavior change in Grove
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. For nontrivial features or architecture changes, please discuss scope here and get maintainer agreement before opening a pull request.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem are you trying to solve?
+      placeholder: "Describe the concrete workflow friction or gap you are hitting."
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case
+      description: What workflow does this affect, and what outcome do you need?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Optional. How do you expect this to work (commands, flags, config, or behavior)?
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Any workarounds or alternative approaches you considered.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Optional. Related public GitHub issues/discussions or examples.
+    validations:
+      required: false
