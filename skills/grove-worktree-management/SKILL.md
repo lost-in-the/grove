@@ -80,7 +80,7 @@ export GROVE_TUI=0               # disable dashboard
 | `grove test <name>` | Run tests in another worktree | — | — | `tt` |
 | `grove ps` | List active isolated Docker slots (`running` and non-optional `containers` count in `--json`) | ✓ | — | `agent-status` |
 | `grove up` | Bring the stack to the worktree you are in; `--isolated` for an agent stack (slot auto-allocated) | — | ✓ | `u` |
-| `grove down [worktree]` | Stop Docker stack; detects an isolated stack automatically or targets `[worktree]` from any checkout | — | ✓ | `do` |
+| `grove down [worktree]` | Stop Docker stack; detects an isolated stack automatically, or targets `[worktree]`'s isolated slot from any checkout (named form is isolated-only and refused without enabled agent stacks) | — | ✓ | `do` |
 | `grove rm [name]` | Remove worktree + branch + tmux + Docker | — | ✓ | `remove`, `delete` |
 | `grove doctor [worktree]` | Health check | — | — | — |
 | `grove adopt [path]` | Bring raw git worktree under grove management | — | ✓ | — |

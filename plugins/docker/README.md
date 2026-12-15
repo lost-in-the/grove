@@ -31,7 +31,7 @@ grove up --detach=false  # Bring the stack up in the foreground
 
 ### `grove down [worktree]`
 
-Stop the stack. In external mode without agent stacks, this stops the one shared stack and, when it is on another worktree, says so first. With agent stacks enabled, passing `[worktree]` stops and releases that worktree's isolated slot from any checkout.
+Stop the stack. In external mode without agent stacks, `grove down` (without arguments) stops the one shared stack and, when it is on another worktree, says so first. With agent stacks enabled, passing `[worktree]` stops and releases that worktree's isolated slot from any checkout. The named form (`grove down <worktree>`) is restricted to isolated slots and is refused in local mode or in external mode without enabled agent stacks.
 
 ```bash
 grove down                # Stop the current worktree's stack

@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `grove down [worktree]` now accepts an optional worktree name to stop and release another worktree's verified isolated slot from any checkout.
+- `grove down [worktree]` now accepts an optional worktree name to stop and release another worktree's verified isolated slot from any checkout (restricted to isolated slots; refused in local mode or shared external mode without enabled agent stacks).
 - `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations with no containers, `>= 1` when running or stopped containers exist).
 
 ### Fixed

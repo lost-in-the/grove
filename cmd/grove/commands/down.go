@@ -42,8 +42,10 @@ it never falls through to stopping the shared stack.
 
 If the worktree has an isolated stack running (started with grove up --isolated),
 it is automatically detected and torn down instead. Pass a worktree name to stop
-and release that worktree's isolated slot from any checkout. Repeated teardown is
-a no-op; stopped isolated intent is retained for the next grove up.
+and release that worktree's isolated slot from any checkout. The named form
+(grove down <worktree>) is restricted to isolated slots and is refused in local
+mode or in external mode without enabled isolated-stack configuration. Repeated
+teardown is a no-op; stopped isolated intent is retained for the next grove up.
 
 Examples:
   grove down                # Stop the current worktree's stack
@@ -67,6 +69,9 @@ Examples:
 			name := args[0]
 			if name == "" {
 				return fmt.Errorf("worktree name cannot be empty")
+			}
+			if !docker.CoordinatedLifecycle(ctx.Config) {
+				return fmt.Errorf("named 'grove down <worktree>' only stops isolated slots; configure external Docker mode with [plugins.docker.external.agent] enabled = true and template_path, or run 'grove down' without arguments")
 			}
 			mgr, mgrErr := ctx.WorktreeManager()
 			if mgrErr != nil {
@@ -95,9 +100,7 @@ Examples:
 		}
 
 		// Stop containers — no spinner: docker compose writes its own progress
-		ext := ctx.Config.Plugins.Docker.External
-		isolatedCapable := ext != nil && ext.Agent != nil && ext.Agent.Enabled != nil && *ext.Agent.Enabled
-		if !isolatedCapable {
+		if !docker.CoordinatedLifecycle(ctx.Config) {
 			configured, ok := docker.ConfiguredWorktreePath(ctx.Config)
 			if mgr, err := ctx.WorktreeManager(); err == nil {
 				if notice := sharedStackDownNotice(usesSharedExternalStack(ctx.Config), configured, ok, root, mgr.DisplayNameForPath); notice != "" {

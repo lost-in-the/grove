@@ -1505,10 +1505,14 @@ grove down [worktree]
 
 Arguments:
   worktree    Optional worktree name (short or full) to stop and release its
-              isolated slot from any checkout (defaults to current worktree)
+              isolated slot from any checkout (defaults to current worktree).
+              Restricted to external mode with enabled agent stacks; refused
+              in local mode or shared external mode before any Docker mutation.
 ```
 
-**External mode without enabled agent stacks:** There is one shared stack, so `grove down` stops its configured services whichever worktree it is on. It never does this silently: when the stack is on a different worktree than here, grove prints this before stopping:
+**Local mode:** Stops the current worktree's compose stack (`grove down` without arguments). Passing `[worktree]` is refused before any Docker mutation.
+
+**External mode without enabled agent stacks:** There is one shared stack, so `grove down` (without arguments) stops its configured services whichever worktree it is on. Passing `[worktree]` is refused before any Docker mutation because named teardown is restricted to isolated slots. For no-argument `grove down`, grove never stops the shared stack silently when it is on a different worktree than here; it prints this before stopping:
 ```
 Stopping the stack. It is on 'main', not here.
 ```
