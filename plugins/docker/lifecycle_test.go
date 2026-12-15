@@ -3,8 +3,11 @@ package docker
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/lost-in-the/grove/internal/testhelper"
 )
 
 func TestCheckoutReservations(t *testing.T) {
@@ -160,5 +163,152 @@ func TestCheckoutFailedStartupKeepsReservation(t *testing.T) {
 	active, err := ListActiveSlots(cfg)
 	if err != nil || len(active) != 0 {
 		t.Fatalf("cleanup: %+v %v", active, err)
+	}
+}
+
+func TestValidateCheckoutProjectSidecarSubdirectory(t *testing.T) {
+	composeRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(composeRoot, "agent-stacks"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := filepath.EvalSymlinks(testhelper.SetupRailsFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerSubdir := filepath.Join(owner, "app")
+	ownerGit := filepath.Join(owner, ".git")
+	nestedRepo := filepath.Join(owner, "nested")
+	nestedSubdir := filepath.Join(nestedRepo, "app")
+	foreign, err := filepath.EvalSymlinks(testhelper.SetupRailsFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignSubdir := filepath.Join(foreign, "app")
+	plainRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainSubdir := filepath.Join(plainRoot, "app")
+	for _, dir := range []string{ownerSubdir, nestedSubdir, foreignSubdir, plainSubdir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "init", nestedRepo).CombinedOutput(); err != nil {
+		t.Fatalf("git init nested repo: %v (%s)", err, string(out))
+	}
+
+	makeContainer := func(service string, mounts ...runtimeMount) runtimeContainer {
+		c := runtimeContainer{ID: service + "-1", Mounts: mounts}
+		c.Config.Labels = map[string]string{
+			"com.docker.compose.project":             "sample-agent-1",
+			"com.docker.compose.project.working_dir": composeRoot,
+			"com.docker.compose.service":             service,
+		}
+		return c
+	}
+
+	tests := []struct {
+		name       string
+		root       string
+		mountDests map[string]string
+		containers []runtimeContainer
+		wantErr    bool
+	}{
+		{
+			name: "managed root plus unmanaged same-checkout subdir at /app",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "bind", Source: ownerSubdir, Destination: "/app"}),
+			},
+			wantErr: false,
+		},
+		{
+			name: "managed exact root without sidecars passes even on plain dir",
+			root: plainRoot,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: plainRoot, Destination: "/app"}),
+			},
+			wantErr: false,
+		},
+		{
+			name: "unmanaged sidecar mounting nested foreign git repo subdir at /app refused",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "bind", Source: nestedSubdir, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name: "unmanaged sidecar mounting subdir with unresolved git identity refused",
+			root: plainRoot,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: plainRoot, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "bind", Source: plainSubdir, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name: "managed service mounting subdir at /app refused",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: ownerSubdir, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name:       "configured per-service root mounting subdir refused",
+			root:       owner,
+			mountDests: map[string]string{"helper": "/app"},
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("helper", runtimeMount{Type: "bind", Source: ownerSubdir, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name: "unmanaged sidecar mounting foreign subdir at /app refused",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "bind", Source: foreignSubdir, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name: "unmanaged sidecar mounting owner .git at /app refused",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "bind", Source: ownerGit, Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+		{
+			name: "unmanaged sidecar mounting tmpfs at /app refused",
+			root: owner,
+			containers: []runtimeContainer{
+				makeContainer("app", runtimeMount{Type: "bind", Source: owner, Destination: "/app"}),
+				makeContainer("asset_watcher", runtimeMount{Type: "tmpfs", Destination: "/app"}),
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := newTestAgentConfigWithSlots(t, "sample", composeRoot)
+			cfg.Plugins.Docker.External.MountDests = tt.mountDests
+			s := newAgentExternalStrategy(cfg)
+			err := validateCheckoutProject(context.Background(), tt.containers, tt.root, s)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateCheckoutProject() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
 	}
 }

@@ -91,7 +91,7 @@ func (tx *lifecycleTransaction) enrollLegacy(ctx context.Context, checkout strin
 				}
 				inspected = true
 			}
-			candidate, err = verifyLegacyEnrollment(r, roots, containers, strategy)
+			candidate, err = verifyLegacyEnrollment(ctx, r, roots, containers, strategy)
 			if err != nil {
 				return legacyEnrollmentError(r, err)
 			}
@@ -176,7 +176,7 @@ func legacyWorktree(r SlotInfo, roots map[string][]string) (string, error) {
 	return candidates[0], nil
 }
 
-func verifyLegacyEnrollment(r SlotInfo, roots map[string][]string, containers []runtimeContainer, s *agentExternalStrategy) (string, error) {
+func verifyLegacyEnrollment(ctx context.Context, r SlotInfo, roots map[string][]string, containers []runtimeContainer, s *agentExternalStrategy) (string, error) {
 	root, err := legacyWorktree(r, roots)
 	if err != nil {
 		return "", err
@@ -213,7 +213,7 @@ func verifyLegacyEnrollment(r SlotInfo, roots map[string][]string, containers []
 			project = append(project, c)
 		}
 	}
-	if err := validateCheckoutProject(project, root, s); err != nil {
+	if err := validateCheckoutProject(ctx, project, root, s); err != nil {
 		return "", err
 	}
 	return root, nil

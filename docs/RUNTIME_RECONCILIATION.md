@@ -5,11 +5,12 @@ agent stacks. Use a verified build containing `reconcile`; do not assume an
 installed release supports it. Resolver schema version 1 is unchanged.
 
 Named-routing builds include the separate routing registry in safety snapshots and
-retain its protections through all metadata operations. The `/named-routing-1` safety
-boundary rejects earlier saved/pending plans in either direction without changing
-schema2/evidence2. Regenerate plans; pending work requires its creator artifact and
-exact saved plan. Completed slot-registry 1/2 state remains compatible. Reconciliation
-does not release names or shared base-domain reservations.
+retain its protections through all metadata operations. The
+`/named-routing-1/vm-host-service-1/hold-sidecar-1` safety boundary rejects earlier
+saved/pending plans in either direction without changing schema2/evidence2.
+Regenerate plans; pending work requires its creator artifact and exact saved plan.
+Completed slot-registry 1/2 state remains compatible. Reconciliation does not
+release names or shared base-domain reservations.
 
 ## Diagnose, select, apply
 
@@ -102,10 +103,12 @@ Docker-managed system paths are unsupported. This describes inspected configured
 mount channels, not arbitrary mounts introduced later inside a container or by
 noncooperating runtime extensions.
 
-A bind resolving exactly to the independently verified common Git administration
-directory supplies repository affiliation, not executable checkout identity. It is
-not probed as a worktree. A `.git` basename alone supplies no proof. Corrupt,
-unresolved or contradictory metadata remains blocked where it can affect safety.
+A bind resolving to the independently verified common Git administration directory
+(or another repository's `.git` administration directory where `git rev-parse
+--show-toplevel` reports `must be run in a work tree` and `--git-common-dir`
+resolves cleanly) supplies `git_metadata` affiliation, not executable checkout
+identity. A `.git` basename alone supplies no proof. Corrupt, unresolved or
+contradictory metadata remains blocked where it can affect safety.
 
 Model 2 records typed mount evidence: container/service, configured target or null,
 raw and canonical sources, resolution state, destination relationship, role,
@@ -113,20 +116,33 @@ channel/options and Git affiliation. Equal/ancestor/descendant targets are not
 auxiliary. Known descendant data/volume/tmpfs overlays remain explicit without a
 claim that all files below the root come from the checkout. Unresolved overlapping
 binds and foreign checkout subdirectories/aliases contradict a hold's identity.
-Metadata affiliation does not excuse an overlapping destination. For a hold, each
-member with inspected mount topology must have a configured service with a known
-checkout target; unsupported sidecar targets fail closed.
+Metadata affiliation does not excuse an overlapping destination. For a hold, a
+configured lifecycle service must still uniquely establish checkout-root ownership;
+unmanaged zero-bind sidecars (for example Redis) and unmanaged same-checkout
+subdirectory sidecars (verified via Git witness against the managed owner, with no
+foreign overlap or ancestor/equal overlay) also pass hold mount-topology proof,
+while foreign checkouts, arbitrary unresolved binds, and unmanaged ownership still
+fail closed.
 
-Only an individually selected `hold_conflict` can retain a narrowly unresolved
-auxiliary bind: its source is well formed and absent with a canonical existing
-ancestor (ENOENT), its service/target is explicitly configured, and its destination
-is strictly outside the checkout target. Permission/I/O errors, symlink loops,
-unknown targets and malformed paths do not qualify. No name/path ignore list or
-socket assumption is used. Exact unique checkout-root/service/project/stack proof
-is still required. All relevant groups and unknown auxiliary facts stay visible
-and fingerprinted. The resulting hold preserves the selected pool/slot, expected
-and observed namespaces, original record and whole-project container IDs; it does
-not grant ownership or free capacity.
+Absent Docker Desktop / OrbStack VM virtual host-service sockets directly under
+`/run/host-services/*.sock` (non-empty socket stem, clean ENOENT path outside all
+protected paths, and strictly outside configured checkout targets) are classified as
+`SourceState: "vm_host_service"` / `Role: "vm_host_service"` rather than
+`auxiliary_unresolved` so running macOS slots and unrelated projects mounting
+`/run/host-services/ssh-auth.sock` do not globally block reconciliation. They still
+fail closed if they exist as host symlinks, overlap protected paths, or mount at,
+above, or inside a checkout target. Broad VM host-mount prefixes (such as
+`/run/desktop/mnt` or `/host_mnt`) are never allowed.
+
+For all other paths, only an individually selected `hold_conflict` can retain a
+narrowly unresolved auxiliary bind: its source is well formed and absent with a
+canonical existing ancestor (ENOENT), its service/target is explicitly configured,
+and its destination is strictly outside the checkout target. Permission/I/O errors,
+symlink loops, unknown targets and malformed paths do not qualify. Exact unique
+checkout-root/service/project/stack proof is still required. All relevant groups and
+unknown auxiliary facts stay visible and fingerprinted. The resulting hold preserves
+the selected pool/slot, expected and observed namespaces, original record and
+whole-project container IDs; it does not grant ownership or free capacity.
 
 The auxiliary exception never applies to `release_empty_reservation`,
 `retire_intent` or `retire_hold`. Safety-relevant unresolved sources still block
@@ -214,11 +230,15 @@ This is the existing cross-command root-target declaration, not observation-only
 configuration. It changes neither lifecycle service membership nor hold-owner
 discovery. Every member of a selected hold project still must agree with the
 managed service's verified owner; foreign roots and overlays refuse. The auxiliary
-exception remains capacity-preserving and hold-only. No subtree interpretation is
-introduced. An explicit `/app` entry preserves resolve's existing default `/app`
+exception remains capacity-preserving and hold-only. Explicit `mount_dests` entries
+still require exact checkout-root binds (no subtree interpretation for configured
+root targets); unmanaged same-checkout subdirectory sidecars are verified separately
+through hold topology and final checkout-project validation without granting
+ownership. An explicit `/app` entry preserves resolve's existing default `/app`
 behavior; other target values can change resolve's identity checks.
 
-The schema remains 2, but safety hashes distinguish the explicit-root-target proof
+The schema remains 2, and safety hashes distinguish the
+`/explicit-root-target-1/named-routing-1/vm-host-service-1/hold-sidecar-1` proof
 revision. Pre-fix saved plans must regenerate. Pending transactions must finish
 using their exact creator artifact and saved plan; old/new artifacts refuse each
 other's pending safety rather than reinterpret it. Completed registry2 holds keep

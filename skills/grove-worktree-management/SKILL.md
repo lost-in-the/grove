@@ -26,7 +26,12 @@ grove --check-update   # reports a newer release if one exists (runs even in age
 ```
 
 **Do not use commands, flags, or `--json` fields that are not present in this installed
-version.** If a workflow below needs a capability your grove lacks, tell the user to update
+version.** Check command syntax such as `grove down [worktree]` against the installed
+binary's `grove down --help`. For JSON fields such as `containers` or `held` in `grove ps --json`,
+inspect a nonempty response or consult documentation for the installed build; neither
+`ps --help` nor `grove capabilities --json` declares individual output fields. An empty
+array does not establish field support.
+If a workflow below needs a capability your grove lacks, tell the user to update
 (`brew upgrade grove`, re-run `go install github.com/lost-in-the/grove/cmd/grove@latest`, or
 their install method) rather than guessing at newer syntax. When `grove --check-update`
 reports a newer release, relay that to the user — agent mode (`GROVE_AGENT_MODE=1`) suppresses
@@ -73,9 +78,9 @@ export GROVE_TUI=0               # disable dashboard
 | `grove here` | Current worktree status | ✓ | — | `h` |
 | `grove context` | Rich status (ahead/behind, stash, recent commits) | ✓ | — | — |
 | `grove test <name>` | Run tests in another worktree | — | — | `tt` |
-| `grove ps` | List active isolated Docker slots | ✓ | — | `agent-status` |
+| `grove ps` | List active isolated Docker slots (`running`, non-optional `containers`, and optional `held` in `--json`) | ✓ | — | `agent-status` |
 | `grove up` | Bring the stack to the worktree you are in; `--isolated` for an agent stack (slot auto-allocated) | — | ✓ | `u` |
-| `grove down` | Stop Docker; detects an isolated stack automatically | — | ✓ | `do` |
+| `grove down [worktree]` | Stop Docker stack; detects an isolated stack automatically, or targets `[worktree]`'s isolated slot from any checkout (named form is isolated-only and refused without enabled agent stacks) | — | ✓ | `do` |
 | `grove rm [name]` | Remove worktree + branch + tmux + Docker | — | ✓ | `remove`, `delete` |
 | `grove doctor [worktree]` | Health check | — | — | — |
 | `grove adopt [path]` | Bring raw git worktree under grove management | — | ✓ | — |

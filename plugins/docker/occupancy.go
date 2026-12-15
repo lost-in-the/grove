@@ -18,9 +18,10 @@ const occupancyFormat = `{{.Label "com.docker.compose.project"}}|{{.Label "com.d
 // stackOccupant is one compose project's claim on an agent slot, along with
 // whether that project currently has any container running for it.
 type stackOccupant struct {
-	Project   string
-	Running   bool
-	Ambiguous bool
+	Project    string
+	Running    bool
+	Ambiguous  bool
+	Containers int
 }
 
 // stackOccupants returns, for the shared compose stack rooted at composePath,
@@ -106,6 +107,7 @@ func parseStackOccupants(out string, composePaths ...string) map[int]stackOccupa
 			continue
 		}
 		occ.Project = project
+		occ.Containers++
 		if state == "running" {
 			occ.Running = true
 		}
