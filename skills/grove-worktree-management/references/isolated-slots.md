@@ -27,7 +27,7 @@ grove down               # stop and release the current worktree's isolated stac
 grove down feature-auth  # stop and release another worktree's isolated slot from any checkout
 ```
 
-Without an argument, run it from the worktree. Passing `[worktree]` resolves that worktree and stops/releases its isolated slot from any checkout (verify support via `grove down --help` on older builds); the named form is restricted to isolated slots and is refused in local mode or in external mode without enabled agent stacks. In v0.12.0+ builds with checkout-owned lifecycle support, when agent stacks are enabled, teardown requires verified checkout ownership and never falls through to the shared stack. For a canonical reservation with `containers: 0`, `grove down [worktree]` releases the stale slot; for a legacy reservation without a verified checkout path and with `containers: 0`, `grove down` refuses and `grove reconcile --json` should be used to inspect it. For a foreign stopped slot (`foreign: true`, `running: false`), run coordinated `grove down` from the owning checkout rather than raw `docker compose` removal.
+Without an argument, run it from the worktree. Passing `[worktree]` resolves that worktree and stops/releases its isolated slot from any checkout (verify support via `grove down --help` on older builds); the named form is restricted to isolated slots and is refused in local mode or in external mode without enabled agent stacks. In v0.12.0+ builds with checkout-owned lifecycle support, when agent stacks are enabled, teardown requires verified checkout ownership and never falls through to the shared stack. For a canonical local reservation with `containers: 0` (and `foreign` omitted), `grove down [worktree]` releases the stale slot; for a legacy reservation without a verified checkout path and with `containers: 0`, `grove down` refuses and `grove reconcile --json` should be used to inspect it. For a reconciliation hold (`held: true`), `grove down` cannot retire the hold: remove any remaining containers from their owning checkout first, then retire the hold via `grove reconcile --json` (or retire directly via `grove reconcile --json` when `containers: 0`). For an ordinary foreign stopped slot (`foreign: true`, `held` omitted, `running: false`), run coordinated `grove down` from the owning checkout rather than raw `docker compose` removal.
 
 ## Inspecting Active Slots
 
@@ -54,17 +54,25 @@ Output schema (one object per active slot):
     "url": "http://localhost:3200",
     "running": false,
     "containers": 0
+  },
+  {
+    "slot": 3,
+    "foreign": true,
+    "held": true,
+    "running": false,
+    "containers": 0
   }
 ]
 ```
 
 - `slot` — 1-based slot number
 - `worktree` — full worktree name (`{project}-{name}`); omitted for `foreign: true`
-- `compose_project` — Docker Compose project name (`{project}-agent-{N}`)
+- `compose_project` — Docker Compose project name (`{project}-agent-{N}`); omitted for empty reconciliation holds (`held: true`, `containers: 0`)
 - `url` — service URL if configured; omitted if not applicable or `foreign: true`
-- `foreign` — `true` when held by another grove project sharing the same compose stack (omitted otherwise)
+- `foreign` — `true` when held by another grove project sharing the same compose stack or by a reconciliation hold (omitted otherwise)
+- `held` — `true` when the slot is set aside by a reconciliation hold (omitted when `false`); retire via `grove reconcile --json` rather than `grove down`
 - `running` — `true` if at least one container in the slot's compose project is running right now
-- `containers` — non-optional integer count of Docker containers currently present for the compose project (`0` for a reservation with no containers; `>= 1` when running or stopped containers exist). Before relying on `containers` on older builds, inspect a nonempty JSON response or consult documentation for the installed build. An empty array cannot establish field support; `ps --help` and capabilities do not declare individual JSON fields.
+- `containers` — non-optional integer count of Docker containers currently present for the compose project (`0` for a local reservation or empty reconciliation hold with no containers; `>= 1` when running or stopped containers exist). Before relying on `containers` or `held` on older builds, inspect a nonempty JSON response or consult documentation for the installed build. An empty array cannot establish field support; `ps --help` and capabilities do not declare individual JSON fields.
 
 ## Configuration
 

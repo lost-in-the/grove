@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `grove down [worktree]` now accepts an optional worktree name to stop and release another worktree's verified isolated slot from any checkout (restricted to isolated slots; refused in local mode or shared external mode without enabled agent stacks).
-- `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations with no containers, `>= 1` when running or stopped containers exist).
+- `grove ps --json` now includes a non-optional `containers` integer count on every slot entry (`0` for reservations or empty reconciliation holds with no containers, `>= 1` when running or stopped containers exist) and an optional `held: true` boolean for reconciliation-hold slots (omitted when `false`; empty holds omit `worktree`, `url`, and `compose_project`).
 
 ### Fixed
 - Reconciliation hold topology and final checkout-project validation now allow Docker Desktop/OrbStack VM host-service sockets (`/run/host-services/*.sock`), foreign Git metadata binds, zero-bind sidecars, and unmanaged same-checkout subdirectory sidecars (including at the default `/app` target) without weakening managed root, configured per-service root, foreign-checkout, overlay, or ownership refusal checks.
-- `grove ps` human output now distinguishes stopped existing-container stacks (`(stopped)`), canonical zero-container stale reservations (`(no containers; stale reservation)`), and unverified legacy zero-container reservations (`(no containers; unverified legacy reservation)`). It no longer suggests `grove down` for unverified legacy zero-container reservations (pointing to `grove reconcile --json` instead), and recommends coordinated `grove down` from the owning checkout for stopped foreign stacks rather than raw `docker compose` removal.
+- `grove ps` human output now distinguishes stopped existing-container stacks (`(stopped)`), canonical zero-container stale reservations (`(no containers; stale reservation)`), unverified legacy zero-container reservations (`(no containers; unverified legacy reservation)`), and reconciliation holds (`reconciliation hold (no containers)`, `held by <project> (stopped; reconciliation hold)`, and `held by <project> (reconciliation hold)`). It directs unverified legacy reservations and reconciliation holds to `grove reconcile --json` (distinguishing container removal from retiring a hold) instead of suggesting `grove down`, and recommends coordinated `grove down` from the owning checkout for ordinary stopped foreign stacks rather than raw `docker compose` removal.
 
 ## [0.12.0] - 2026-12-03
 

@@ -27,7 +27,7 @@ grove --check-update   # reports a newer release if one exists (runs even in age
 
 **Do not use commands, flags, or `--json` fields that are not present in this installed
 version.** Check command syntax such as `grove down [worktree]` against the installed
-binary's `grove down --help`. For JSON fields such as `containers` in `grove ps --json`,
+binary's `grove down --help`. For JSON fields such as `containers` or `held` in `grove ps --json`,
 inspect a nonempty response or consult documentation for the installed build; neither
 `ps --help` nor `grove capabilities --json` declares individual output fields. An empty
 array does not establish field support.
@@ -78,7 +78,7 @@ export GROVE_TUI=0               # disable dashboard
 | `grove here` | Current worktree status | ✓ | — | `h` |
 | `grove context` | Rich status (ahead/behind, stash, recent commits) | ✓ | — | — |
 | `grove test <name>` | Run tests in another worktree | — | — | `tt` |
-| `grove ps` | List active isolated Docker slots (`running` and non-optional `containers` count in `--json`) | ✓ | — | `agent-status` |
+| `grove ps` | List active isolated Docker slots (`running`, non-optional `containers`, and optional `held` in `--json`) | ✓ | — | `agent-status` |
 | `grove up` | Bring the stack to the worktree you are in; `--isolated` for an agent stack (slot auto-allocated) | — | ✓ | `u` |
 | `grove down [worktree]` | Stop Docker stack; detects an isolated stack automatically, or targets `[worktree]`'s isolated slot from any checkout (named form is isolated-only and refused without enabled agent stacks) | — | ✓ | `do` |
 | `grove rm [name]` | Remove worktree + branch + tmux + Docker | — | ✓ | `remove`, `delete` |

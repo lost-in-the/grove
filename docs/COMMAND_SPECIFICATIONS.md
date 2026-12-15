@@ -1742,19 +1742,33 @@ To enable, add to .grove/config.toml:
     "url": "http://localhost:3103",
     "running": false,
     "containers": 0
+  },
+  {
+    "slot": 4,
+    "foreign": true,
+    "held": true,
+    "running": false,
+    "containers": 0
   }
 ]
 ```
-`worktree` and `url` are omitted for slots held by a different grove project (`foreign: true`) —
-grove has no worktree to attribute them to. `running` reflects whether the holding compose project
-has at least one running container right now; `containers` is a non-optional integer count of
-Docker containers currently present for the slot's compose project (`0` when only a local
-reservation exists without containers, `>= 1` when running or stopped containers exist).
+`worktree` and `url` are omitted for slots marked `foreign: true` (slots held by a different grove
+project or set aside by a reconciliation hold) — grove has no local worktree ownership to attribute
+them to. `held` is an optional boolean (`true` when the slot is set aside by a reconciliation hold;
+omitted when `false`). An empty reconciliation hold (`foreign: true`, `held: true`, `containers: 0`)
+also omits `compose_project` because no containers remain for it. `running` reflects whether the
+holding compose project has at least one running container right now; `containers` is a non-optional
+integer count of Docker containers currently present for the slot's compose project (`0` when no
+containers exist for a local reservation or empty reconciliation hold, `>= 1` when running or
+stopped containers exist).
 `running: false` with `containers > 0` means stopped/exited containers still occupy the slot
-(a pinned `container_name` conflicts either way). `running: false` with `containers: 0` means a
-local reservation has no containers; canonical reservations can be released with
-`grove down <worktree>`, whereas legacy reservations without a verified checkout path are refused
-by `grove down` and must be inspected with `grove reconcile --json`.
+(a pinned `container_name` conflicts either way). For local non-foreign slots (`foreign` omitted),
+`running: false` with `containers: 0` means a local reservation has no containers: canonical
+reservations can be released with `grove down <worktree>`, whereas legacy reservations without a
+verified checkout path are refused by `grove down` and must be inspected with
+`grove reconcile --json`. Reconciliation holds (`held: true`) cannot be retired by `grove down`;
+inspect and retire them via `grove reconcile --json` (after separately removing any remaining
+containers from their owning checkout).
 
 **Edge Cases:**
 
@@ -1768,6 +1782,9 @@ by `grove down` and must be inspected with `grove reconcile --json`.
 | Own legacy reservation without checkout path and no containers (`running: false`, `containers: 0`) | Shown as `(no containers; unverified legacy reservation)`; `grove down` refuses; inspect with `grove reconcile --json` |
 | Slot held by a different grove project's stack at the same `external.path` | Shown as `held by <compose-project>`, not attributed to a worktree here |
 | Slot held by a different grove project's stack, but its containers have all exited | Shown as `held by <compose-project> (stopped)`; still excluded from allocation; release via coordinated `grove down` from the owning checkout |
+| Reconciliation hold with no remaining containers (`foreign: true`, `held: true`, `containers: 0`) | Shown as `reconciliation hold (no containers)` (omits `worktree`, `url`, and `compose_project` in JSON); retire via `grove reconcile --json` |
+| Reconciliation hold with stopped containers (`foreign: true`, `held: true`, `running: false`, `containers > 0`) | Shown as `held by <compose-project> (stopped; reconciliation hold)`; `grove down` does not retire the hold — remove containers from the owning checkout, then retire the hold via `grove reconcile --json` |
+| Reconciliation hold with running containers (`foreign: true`, `held: true`, `running: true`, `containers > 0`) | Shown as `held by <compose-project> (reconciliation hold)`; still excluded from allocation until containers are stopped and the hold is retired via `grove reconcile --json` |
 
 **Exit Codes:**
 - 0: Success

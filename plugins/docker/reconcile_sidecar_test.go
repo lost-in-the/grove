@@ -101,6 +101,7 @@ func TestReconcileVMHostServiceSocketRefusals(t *testing.T) {
 		{"descendant-target", "/run/host-services/ssh-auth.sock", "/app/ssh.sock"},
 		{"desktop-mnt-not-allowed", "/run/desktop/mnt/host/c/repo", "/aux/repo"},
 		{"nested-not-allowed", "/run/host-services/nested/ssh-auth.sock", "/aux/sock"},
+		{"empty-stem-not-allowed", "/run/host-services/.sock", "/aux/sock"},
 		{"non-socket-not-allowed", "/run/host-services/not-a-socket", "/aux/file"},
 	}
 	for _, tc := range cases {

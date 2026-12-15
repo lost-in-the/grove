@@ -120,8 +120,10 @@ func absentReconcileSource(source string) (string, bool) {
 // on the macOS host filesystem. Broad VM mount prefixes like /run/desktop/mnt
 // or /host_mnt are intentionally excluded because they can alias host checkouts.
 func isDockerVMHostServiceSource(canonicalAbsent string) bool {
+	base := filepath.Base(canonicalAbsent)
 	return filepath.Dir(canonicalAbsent) == "/run/host-services" &&
-		strings.HasSuffix(filepath.Base(canonicalAbsent), ".sock")
+		len(base) > len(".sock") &&
+		strings.HasSuffix(base, ".sock")
 }
 
 func (s *reconcileSnapshot) overlapsProtectedPath(p string) bool {

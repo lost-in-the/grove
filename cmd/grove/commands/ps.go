@@ -137,11 +137,7 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 				// live stack, so don't imply otherwise.
 				if s.Held {
 					cli.Bold(w, "  #%d  held by %s (stopped; reconciliation hold)", s.Slot, holder)
-					if s.Project != "" {
-						heldStopped = append(heldStopped, s.Project)
-					} else {
-						hasEmptyHold = true
-					}
+					heldStopped = append(heldStopped, s.Project)
 				} else {
 					cli.Bold(w, "  #%d  held by %s (stopped)", s.Slot, holder)
 					if s.Project != "" {

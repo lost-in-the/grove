@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lost-in-the/grove/internal/exitcode"
 	"github.com/lost-in-the/grove/internal/testhelper"
 )
 
@@ -254,6 +257,124 @@ func TestDownNamedRefusedWithoutIsolatedConfig_HostileGitEnv(t *testing.T) {
 			if gotEnv, ok := os.LookupEnv(k); !ok || gotEnv != want {
 				t.Errorf("%s not restored after test: got (%q, %v), want (%q, true)", k, gotEnv, ok, want)
 			}
+		}
+	})
+}
+
+func TestDownNamedIsolatedMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell docker shim")
+	}
+	unsetGitEnv(t)
+
+	binary := buildDownTestBinary(t)
+	shimDir := t.TempDir()
+	shimPath := filepath.Join(shimDir, "docker")
+	const shimScript = `#!/bin/sh
+if [ "$1" = "context" ] && [ "$2" = "inspect" ]; then
+  echo "unix:///var/run/docker.sock"
+  exit 0
+fi
+if [ "$1" = "ps" ]; then
+  exit 0
+fi
+exit 0
+`
+	testhelper.WriteFile(t, shimPath, shimScript)
+	if err := os.Chmod(shimPath, 0o755); err != nil {
+		t.Fatalf("chmod docker shim: %v", err)
+	}
+
+	stackDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	templateFile := filepath.Join(stackDir, "agent-stacks", "template.yml")
+	testhelper.WriteFile(t, templateFile, "services:\n  web:\n    image: alpine\n")
+
+	mainDir := testhelper.SetupRailsFixtureWithWorktrees(t, "linked")
+	linkedDir, err := filepath.EvalSymlinks(filepath.Join(filepath.Dir(mainDir), "rails-app-linked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	configTOML := fmt.Sprintf(`project_name = "rails-app"
+[mux]
+backend = "off"
+[plugins.docker]
+enabled = true
+mode = "external"
+[plugins.docker.external]
+path = %q
+env_var = "APP_DIR"
+services = ["web"]
+[plugins.docker.external.agent]
+enabled = true
+max_slots = 3
+services = ["web"]
+template_path = "agent-stacks/template.yml"
+`, stackDir)
+	testhelper.WriteFile(t, filepath.Join(mainDir, ".grove", "config.toml"), configTOML)
+
+	slotsFile := filepath.Join(stackDir, "agent-stacks", ".slots.json")
+	recordJSON, err := json.Marshal([]map[string]any{
+		{"slot": 1, "worktree": filepath.Base(linkedDir), "checkout_path": linkedDir},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testhelper.WriteFile(t, slotsFile, string(recordJSON))
+
+	home := t.TempDir()
+	baseEnv := append(downTestEnv(shimDir, filepath.Join(t.TempDir(), "docker.log")),
+		"HOME="+home,
+		"DOCKER_HOST=unix:///var/run/docker.sock",
+	)
+
+	t.Run("releases another worktree canonical stale slot from main", func(t *testing.T) {
+		cmd := exec.Command(binary, "down", "linked")
+		cmd.Dir = mainDir
+		cmd.Env = baseEnv
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("grove down linked failed: %v\n%s", err, out)
+		}
+		raw, readErr := os.ReadFile(slotsFile)
+		if readErr != nil {
+			t.Fatalf("read slots file: %v", readErr)
+		}
+		var remaining []map[string]any
+		if err := json.Unmarshal(raw, &remaining); err != nil {
+			t.Fatalf("decode slots file %q: %v", string(raw), err)
+		}
+		if len(remaining) != 0 {
+			t.Fatalf("expected slot 1 to be released, got %v", remaining)
+		}
+	})
+
+	t.Run("rejects empty worktree name", func(t *testing.T) {
+		cmd := exec.Command(binary, "down", "")
+		cmd.Dir = mainDir
+		cmd.Env = baseEnv
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Fatalf("expected empty worktree name to fail, got:\n%s", out)
+		}
+		if !strings.Contains(string(out), "worktree name cannot be empty") {
+			t.Errorf("unexpected error for empty name:\n%s", out)
+		}
+	})
+
+	t.Run("returns ResourceNotFound for nonexistent worktree", func(t *testing.T) {
+		cmd := exec.Command(binary, "down", "does-not-exist")
+		cmd.Dir = mainDir
+		cmd.Env = baseEnv
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Fatalf("expected nonexistent worktree to fail, got:\n%s", out)
+		}
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != exitcode.ResourceNotFound {
+			t.Errorf("exit code = %v, want %d; output:\n%s", err, exitcode.ResourceNotFound, out)
 		}
 	})
 }

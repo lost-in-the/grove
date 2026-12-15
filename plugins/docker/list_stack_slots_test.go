@@ -328,4 +328,20 @@ func TestListStackSlots_EmptyReconciliationHoldMarksHeld(t *testing.T) {
 	if got.Slot != 1 || !got.Foreign || !got.Held || got.Running || got.Project != "" || got.Containers != 0 {
 		t.Errorf("slot 1 = %+v, want Foreign=true Held=true Running=false Project=\"\" Containers=0", got)
 	}
+
+	writeFakeDocker(t,
+		"legacy-agent-1|"+composePath+"|exited",
+		"legacy-agent-1|"+composePath+"|exited",
+	)
+	stoppedSlots, err := ListStackSlots(cfg)
+	if err != nil {
+		t.Fatalf("ListStackSlots(stopped hold) error = %v", err)
+	}
+	if len(stoppedSlots) != 1 {
+		t.Fatalf("ListStackSlots(stopped hold) = %+v, want 1 entry", stoppedSlots)
+	}
+	gotStopped := stoppedSlots[0]
+	if gotStopped.Slot != 1 || !gotStopped.Foreign || !gotStopped.Held || gotStopped.Running || gotStopped.Project != "legacy-agent-1" || gotStopped.Containers != 2 {
+		t.Errorf("stopped held slot 1 = %+v, want Foreign=true Held=true Running=false Project=legacy-agent-1 Containers=2", gotStopped)
+	}
 }

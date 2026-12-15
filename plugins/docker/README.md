@@ -90,13 +90,19 @@ grove up --isolated          # Allocate the lowest free slot and start services
 Discovery includes running and stopped containers labeled with the external root or
 the first template's directory. `grove ps` and isolated startup fail when Docker
 cannot be queried or multiple Compose projects claim one slot. `grove ps --json`
-always reports a non-optional `containers` count alongside `running`, distinguishing
-stopped existing-container stacks (`running: false`, `containers > 0`) from local
-reservations with no containers (`running: false`, `containers: 0`). In human output,
-canonical zero-container reservations appear as stale and can be released with
-`grove down <worktree>`, whereas legacy zero-container reservations without a verified
-checkout path are refused by `grove down` and point to `grove reconcile --json`.
-Stopped foreign stacks recommend running coordinated `grove down` from the owning checkout.
+always reports a non-optional `containers` count alongside `running` and an optional
+`held: true` boolean for reconciliation holds (omitted when `false`), distinguishing
+stopped existing-container stacks (`running: false`, `containers > 0`), local
+reservations with no containers (`foreign` omitted, `running: false`, `containers: 0`),
+and empty reconciliation holds (`foreign: true`, `held: true`, `containers: 0`, omitting
+`worktree`, `url`, and `compose_project`). In human output, canonical zero-container
+reservations appear as stale and can be released with `grove down <worktree>`, whereas
+legacy zero-container reservations without a verified checkout path are refused by
+`grove down` and point to `grove reconcile --json`. Reconciliation holds (`held: true`)
+display as `reconciliation hold (no containers)`, `(stopped; reconciliation hold)`, or
+`(reconciliation hold)` and must be retired via `grove reconcile --json` (after separately
+removing any remaining containers from their owning checkout). Ordinary stopped foreign
+stacks recommend running coordinated `grove down` from the owning checkout.
 
 CLI `up` resumes verified checkout-owned isolated intent even in fresh processes.
 CLI `down` requires verified isolated ownership when agent stacks are enabled,

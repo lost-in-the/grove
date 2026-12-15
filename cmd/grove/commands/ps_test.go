@@ -131,6 +131,35 @@ func TestPsSlotOutput_StoppedForeignSlotReportsRunningFalse(t *testing.T) {
 	if !strings.Contains(got, `"containers":0`) {
 		t.Errorf("Marshal() = %s, want non-optional containers:0", got)
 	}
+	if strings.Contains(got, `"held"`) {
+		t.Errorf("Marshal() = %s, want held omitted when false", got)
+	}
+}
+
+func TestPsSlotOutput_EmptyReconciliationHoldJSON(t *testing.T) {
+	s := psSlotOutput{
+		Slot:       1,
+		Foreign:    true,
+		Held:       true,
+		Running:    false,
+		Containers: 0,
+	}
+
+	out, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	got := string(out)
+
+	if !strings.Contains(got, `"held":true`) {
+		t.Errorf("Marshal() = %s, want held:true", got)
+	}
+	if !strings.Contains(got, `"foreign":true`) {
+		t.Errorf("Marshal() = %s, want foreign:true", got)
+	}
+	if strings.Contains(got, `"compose_project"`) || strings.Contains(got, `"worktree"`) || strings.Contains(got, `"url"`) {
+		t.Errorf("Marshal() = %s, want compose_project/worktree/url omitted on empty hold", got)
+	}
 }
 
 func TestRenderPsSlots_Hints(t *testing.T) {
@@ -265,6 +294,28 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		}
 		if !strings.Contains(out, "otherapp-agent-4") || !strings.Contains(out, "retire the hold via: grove reconcile --json") {
 			t.Errorf("stopped reconciliation hold should distinguish container cleanup from retiring the hold via grove reconcile --json:\n%s", out)
+		}
+	})
+
+	t.Run("running reconciliation hold renders hold label without stopped-slot hints", func(t *testing.T) {
+		var buf bytes.Buffer
+		w := cli.NewWriter(&buf, false)
+		renderPsSlots(w, []docker.StackSlotStatus{
+			{
+				Slot:       2,
+				Project:    "otherapp-agent-2",
+				Foreign:    true,
+				Held:       true,
+				Running:    true,
+				Containers: 2,
+			},
+		}, 5)
+		out := buf.String()
+		if !strings.Contains(out, "#2  held by otherapp-agent-2 (reconciliation hold)") {
+			t.Errorf("running reconciliation hold missing hold label:\n%s", out)
+		}
+		if strings.Contains(out, "Release stopped") || strings.Contains(out, "Retire reconciliation hold") {
+			t.Errorf("running reconciliation hold should not emit stopped/empty hold hints:\n%s", out)
 		}
 	})
 
