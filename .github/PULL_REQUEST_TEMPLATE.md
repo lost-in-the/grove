@@ -39,5 +39,5 @@ Link only public GitHub issues or discussions (no private trackers, internal URL
 - [ ] Only public GitHub issues or discussions are referenced
 - [ ] Tests added/updated and passing (`make test`)
 - [ ] Linter is clean (`make lint`)
-- [ ] Documentation and plugin skill impact checked and updated if applicable (see [CONTRIBUTING.md](CONTRIBUTING.md))
+- [ ] Documentation and plugin skill impact checked and updated if applicable (see [CONTRIBUTING.md](https://github.com/lost-in-the/grove/blob/main/CONTRIBUTING.md))
 - [ ] Commit messages follow conventional commits (`type(scope): description`)
