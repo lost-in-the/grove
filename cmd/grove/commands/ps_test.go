@@ -147,7 +147,7 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 			},
 		}, 5)
 		out := buf.String()
-		if strings.Contains(out, "grove down myapp-legacy") {
+		if strings.Contains(out, "grove down myapp-legacy") || strings.Contains(out, "grove down 'myapp-legacy'") {
 			t.Errorf("legacy zero-container output must not suggest grove down:\n%s", out)
 		}
 		if !strings.Contains(out, "grove reconcile --json") {
@@ -172,7 +172,7 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		if !strings.Contains(out, "(no containers; stale reservation)") {
 			t.Errorf("canonical zero-container output missing stale reservation label:\n%s", out)
 		}
-		if !strings.Contains(out, "grove down myapp-feature") {
+		if !strings.Contains(out, "grove down 'myapp-feature'") {
 			t.Errorf("canonical zero-container output should suggest grove down:\n%s", out)
 		}
 	})
@@ -193,7 +193,7 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		if !strings.Contains(out, "(stopped)") {
 			t.Errorf("stopped own stack output missing (stopped) label:\n%s", out)
 		}
-		if !strings.Contains(out, "grove down myapp-stopped") {
+		if !strings.Contains(out, "grove down 'myapp-stopped'") {
 			t.Errorf("stopped own stack output should suggest grove down:\n%s", out)
 		}
 	})
@@ -216,6 +216,45 @@ func TestRenderPsSlots_Hints(t *testing.T) {
 		}
 		if !strings.Contains(out, "grove down") || !strings.Contains(out, "otherapp-agent-3") {
 			t.Errorf("stopped foreign stack output should recommend coordinated grove down for owning checkout:\n%s", out)
+		}
+	})
+
+	t.Run("shell-safely quotes worktree names in grove down hint", func(t *testing.T) {
+		tests := []struct {
+			name     string
+			worktree string
+			wantHint string
+		}{
+			{
+				name:     "worktree name with spaces",
+				worktree: "my app feature",
+				wantHint: "Release stopped/stale slot: grove down 'my app feature'",
+			},
+			{
+				name:     "worktree name with apostrophe and shell metacharacters",
+				worktree: "team's $(echo pwn); $HOME",
+				wantHint: `Release stopped/stale slot: grove down 'team'\''s $(echo pwn); $HOME'`,
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				var buf bytes.Buffer
+				w := cli.NewWriter(&buf, false)
+				renderPsSlots(w, []docker.StackSlotStatus{
+					{
+						Slot:       1,
+						Worktree:   tt.worktree,
+						Project:    "myapp-agent-1",
+						Running:    false,
+						Containers: 1,
+					},
+				}, 5)
+				out := buf.String()
+				if !strings.Contains(out, tt.wantHint) {
+					t.Errorf("output missing shell-quoted hint %q:\n%s", tt.wantHint, out)
+				}
+			})
 		}
 	})
 }

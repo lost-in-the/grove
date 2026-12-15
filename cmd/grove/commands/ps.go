@@ -158,7 +158,7 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 {
 		cli.Faint(w, "")
 		if len(ownStopped) > 0 {
-			cli.Faint(w, "Release stopped/stale slot: grove down %s", ownStopped[0])
+			cli.Faint(w, "Release stopped/stale slot: grove down %s", shellSingleQuote(ownStopped[0]))
 		}
 		if len(legacyEmpty) > 0 {
 			cli.Faint(w, "Unverified legacy reservation cannot be released by grove down; inspect with: grove reconcile --json")

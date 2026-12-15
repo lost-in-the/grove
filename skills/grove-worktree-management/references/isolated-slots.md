@@ -27,7 +27,7 @@ grove down               # stop and release the current worktree's isolated stac
 grove down feature-auth  # stop and release another worktree's isolated slot from any checkout
 ```
 
-Without an argument, run it from the worktree. Passing `[worktree]` resolves that worktree and stops/releases its isolated slot from any checkout (verify support via `grove down --help` on older builds). When agent stacks are enabled, teardown requires verified checkout ownership and never falls through to the shared stack. For a canonical reservation with `containers: 0`, `grove down [worktree]` releases the stale slot; for a legacy reservation without a verified checkout path and with `containers: 0`, `grove down` refuses and `grove reconcile --json` should be used to inspect it. For a foreign stopped slot (`foreign: true`, `running: false`), run coordinated `grove down` from the owning checkout rather than raw `docker compose` removal.
+Without an argument, run it from the worktree. Passing `[worktree]` resolves that worktree and stops/releases its isolated slot from any checkout (verify support via `grove down --help` on older builds). In v0.12.0+ builds with checkout-owned lifecycle support, when agent stacks are enabled, teardown requires verified checkout ownership and never falls through to the shared stack. For a canonical reservation with `containers: 0`, `grove down [worktree]` releases the stale slot; for a legacy reservation without a verified checkout path and with `containers: 0`, `grove down` refuses and `grove reconcile --json` should be used to inspect it. For a foreign stopped slot (`foreign: true`, `running: false`), run coordinated `grove down` from the owning checkout rather than raw `docker compose` removal.
 
 ## Inspecting Active Slots
 
