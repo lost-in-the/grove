@@ -6,6 +6,15 @@ Thank you for your interest in contributing to Grove! This document provides gui
 
 Be respectful, inclusive, and professional. We're all here to build something great together.
 
+## Scope and PR Expectations
+
+To keep reviews fast and avoid wasted effort:
+
+- **Agree on scope first**: Nontrivial feature and architecture work requires maintainer scope agreement on a public GitHub issue or discussion before you write code or open a PR. Small typo fixes and straightforward documentation fixes are exempt.
+- **One problem per PR**: Keep each PR focused on a single problem. Do not include unrelated cleanup, formatting churn, or drive-by refactors.
+- **Public GitHub links only**: Link scope discussions and context using public GitHub issues or discussions only. Do not include private repository references, internal tracker IDs/URLs, or chat links.
+- **Report actual verification**: Include the exact verification commands you ran, their results, your environment (OS/architecture and relevant tool versions), and any checks you could not run or limits on your testing in the PR description.
+
 ## Getting Started
 
 ### Prerequisites
@@ -154,6 +163,8 @@ func TestWorktreeCreate(t *testing.T) {
 
 ### Pull Request Process
 
+Before starting nontrivial feature or architecture work, confirm scope with a maintainer in a public GitHub issue or discussion (small typo and straightforward documentation fixes are exempt). Keep each PR focused on a single problem with no unrelated cleanup.
+
 1. **Sync with upstream**:
    ```bash
    git fetch upstream
@@ -191,13 +202,17 @@ func TestWorktreeCreate(t *testing.T) {
 
 7. **Open Pull Request**:
    - Go to GitHub and open a PR against `main`
-   - Fill out the PR template
-   - Link any related issues
+   - Fill out the PR template, including your actual verification commands, results, environment, and any testing limits
+   - Link the public GitHub issue or discussion for scope agreement and any related issues
 
 ### PR Checklist
 
 Before submitting, ensure:
 
+- [ ] Single-problem PR with no unrelated cleanup or drive-by refactors
+- [ ] Maintainer scope agreement linked for nontrivial feature/architecture work (small typo/docs fixes exempt)
+- [ ] Only public GitHub issues or discussions are referenced
+- [ ] Actual verification commands, results, environment, and testing limits are listed in the PR description
 - [ ] Tests added/updated and passing
 - [ ] Documentation updated (README, code comments)
 - [ ] Code formatted (`make fmt`)
@@ -372,18 +387,19 @@ grove/
 
 ### For Core Features
 
-1. Discuss in an issue first
+1. Open a public GitHub issue or discussion and get maintainer scope agreement first
 2. Follow TDD: tests → implementation → refactor
 3. Update documentation
 4. Add to CHANGELOG.md
 
 ### For Plugins
 
-1. Create plugin in `plugins/` directory
-2. Implement the Plugin interface (`Name()`, `Init()`, `RegisterHooks()`, `Enabled()`)
-3. Add README.md in plugin directory
-4. Register hooks in plugin init
-5. Add tests
+1. Confirm scope with a maintainer in a public GitHub issue or discussion before adding a new official plugin
+2. Create plugin in `plugins/` directory
+3. Implement the Plugin interface (`Name()`, `Init()`, `RegisterHooks()`, `Enabled()`)
+4. Add README.md in plugin directory
+5. Register hooks in plugin init
+6. Add tests
 
 ## Documentation
 
@@ -414,9 +430,10 @@ See [docs/CONFIGURATION_REFERENCE.md](docs/CONFIGURATION_REFERENCE.md#pluginsdoc
 
 ## Getting Help
 
-- **Questions**: Open a [Discussion](https://github.com/lost-in-the/grove/discussions)
-- **Bugs**: Open an [Issue](https://github.com/lost-in-the/grove/issues)
-- **Features**: Open a [Feature Request](https://github.com/lost-in-the/grove/issues/new?template=feature_request.md)
+- **Questions**: Start with the [README](README.md) and [Agent Guide](docs/AGENT_GUIDE.md)
+- **Bugs**: Open a [Bug Report](https://github.com/lost-in-the/grove/issues/new?template=bug_report.yml)
+- **Features**: Open a [Feature Request](https://github.com/lost-in-the/grove/issues/new?template=feature_request.yml)
+- **Security vulnerabilities**: Report privately via [GitHub Security Advisories](https://github.com/lost-in-the/grove/security/advisories/new) (see [SECURITY.md](SECURITY.md)); do not open a public issue
 
 ## License
 

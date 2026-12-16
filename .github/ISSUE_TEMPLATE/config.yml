@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private Vulnerability Reporting
+    url: https://github.com/lost-in-the/grove/security/advisories/new
+    about: Report a security vulnerability privately via GitHub Security Advisories instead of opening a public issue.
