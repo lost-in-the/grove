@@ -2,6 +2,12 @@
 
 Thank you for your interest in contributing to Grove! This document provides guidelines for contributing to the project.
 
+## Mission
+
+Help people and agents trace problems to their causes and changes to their effects. Show the evidence and its limits.
+
+Let people and agents switch tasks without losing their place. Can they review a change in isolation and return to the original branch with their edits, session and services intact?
+
 ## Code of Conduct
 
 Be respectful, inclusive, and professional. We're all here to build something great together.
