@@ -5,8 +5,8 @@
           @alice · 3 commits · +245 -12  ✓       │                                                                      
  worktree                                        │                                                                      
                                                  │                                                                      
-   #38    [DRAFT] Fix lo…  fix/login             │   Base    [37m[m[37mmain[m [37m                                                     [m 
-          @bob · 1 commit · +8 -3                │   Name    [37m[m[37mabc-12[m [37m                                                   [m 
+   #38    [DRAFT] Fix lo…  fix/login             │   Base    [37m[m[37mmain[m[37m [m[37m                                                     [m 
+          @bob · 1 commit · +8 -3                │   Name    [37m[m[37mabc-12[m[37m [m[37m                                                   [m 
                                                  │           folder grove-abc-12                                        
    #35    Refactor datab…  refactor/db-pool      │           session grove-abc-12                                       
           @carol · 7 commits · +1,203 -456       │                                                                      

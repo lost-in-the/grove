@@ -10,8 +10,8 @@
                                                                                 
    [38;2;151;151;151m•[m[38;2;60;60;60m•[m[38;2;60;60;60m•[m                                                                          
  ──[1m New worktree [m────────────────────────────────────────────────────────────── 
-   Branch  [37m[m[37mfix/auth[m [37m                                                           [m 
-   Base    [37m[m[37mmain[m [37m                                                               [m 
+   Branch  [37m[m[37mfix/auth[m[37m [m[37m                                                           [m 
+   Base    [37m[m[37mmain[m[37m [m[37m                                                               [m 
  ❯ Name ✗  [37m[mauth[7;37m [m                                                                
            folder grove-auth                                                    
            session grove-auth                                                   
