@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/lost-in-the/grove/internal/config"
+	"github.com/lost-in-the/grove/internal/testhelper"
 )
 
 // The panel writes the project config on every change, and the package's
@@ -32,9 +33,23 @@ func requireTempWorkingDir() error {
 	if err != nil {
 		return err
 	}
-	cwd, _ = filepath.EvalSymlinks(cwd)
-	tmp, _ := filepath.EvalSymlinks(os.TempDir())
-	if tmp == "" || !strings.HasPrefix(cwd, tmp) {
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return err
+	}
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return err
+	}
+	_, target, err := config.GetConfigPaths()
+	if err != nil {
+		return err
+	}
+	target, err = filepath.EvalSymlinks(target)
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(cwd, tmp+string(filepath.Separator)) || target != filepath.Join(cwd, ".grove", "config.toml") {
 		return errors.New("test tried to write a config outside a temp project")
 	}
 	return nil
@@ -55,6 +70,7 @@ func openConfigIn(t *testing.T, w, h int, content string) (Model, string) {
 func openConfigOver(t *testing.T, w, h int, content string, n int) (Model, string) {
 	t.Helper()
 	project := t.TempDir()
+	testhelper.RunGit(t, project, "init", "-q")
 	path := filepath.Join(project, ".grove", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -152,7 +168,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			return out
 		}
 		return []tea.Msg{msg}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(20 * time.Millisecond):
 		return nil
 	}
 }

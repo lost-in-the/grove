@@ -33,7 +33,7 @@ var identityCmd = &cobra.Command{
 }
 
 func init() {
-	identityCmd.Flags().Bool("json", false, "Output versioned JSON (always enabled)")
+	identityCmd.Flags().BoolP("json", "j", false, "Output versioned JSON (always enabled)")
 	identityCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		output.ExitWithJSONError(exitcode.InvalidInput, err.Error())
 		return nil

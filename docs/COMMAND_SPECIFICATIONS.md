@@ -1865,12 +1865,8 @@ containers from their owning checkout).
 | Reconciliation hold with stopped containers (`foreign: true`, `held: true`, `running: false`, `containers > 0`) | Shown as `held by <compose-project> (stopped; reconciliation hold)`; `grove down` does not retire the hold — remove containers from the owning checkout, then retire the hold via `grove reconcile --json` |
 | Reconciliation hold with running containers (`foreign: true`, `held: true`, `running: true`, `containers > 0`) | Shown as `held by <compose-project> (reconciliation hold)`; still excluded from allocation until containers are stopped and the hold is retired via `grove reconcile --json` |
 
-With `--json` and no agent stacks (none active, or not configured), stdout is `[]` and the exit code is 0.
-
 **Exit Codes:**
-- 0: Success, including "no stacks" and "not configured"
-- 6: The stacks could not be listed (`ExternalCommandFailed`)
-- 10: Not a grove project
+- 0: Success
 
 ---
 

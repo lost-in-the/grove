@@ -67,7 +67,7 @@ var resolveCmd = &cobra.Command{
 
 func init() {
 	resolveCmd.Flags().StringVar(&resolveService, "service", "", "Compose service to resolve")
-	resolveCmd.Flags().Bool("json", false, "Output versioned JSON (always enabled)")
+	resolveCmd.Flags().BoolP("json", "j", false, "Output versioned JSON (always enabled)")
 	resolveCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		output.ExitWithJSONError(exitcode.InvalidInput, err.Error())
 		return nil
