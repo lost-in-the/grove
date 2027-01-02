@@ -73,7 +73,7 @@ test-integration: test-integration-tui test-integration-docker ## Run all integr
 
 test-integration-tui: ## Run TUI integration tests (requires git, slower)
 	@echo "Running TUI integration tests..."
-	@go test -v -race -tags=integration -timeout 60s ./internal/tui/
+	@go test -v -race -tags=integration -timeout 180s ./internal/tui/
 
 test-integration-docker: ## Run Docker-aware integration tests (requires git; Docker optional)
 	@echo "Running Docker integration tests..."

@@ -75,6 +75,9 @@ func TestFinishDashboard_UpWithoutShellIntegrationExplains(t *testing.T) {
 	t.Setenv("GROVE_CD_FILE", "")
 	ctx := browseTestContext(t)
 	ctx.Config.Mux.Backend = "off"
+	// This fixture exercises shell placement without requiring a Docker installation.
+	enabled := false
+	ctx.Config.Plugins.Docker.Enabled = &enabled
 	t.Chdir(ctx.ProjectRoot)
 
 	var err error
