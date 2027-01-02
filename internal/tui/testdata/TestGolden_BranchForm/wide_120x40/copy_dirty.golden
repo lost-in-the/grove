@@ -3,7 +3,7 @@
      NAME         BRANCH                               STATE  AGE       │ ❯ Branch  [37m[mfeature/auth-copy[7;37m [m                  
    ● [1mroot[m         root ·····································   0s       │           new branch from auth's HEAD         
    ○ feature-auth feature-auth ·····························  60m       │   From    auth · feature/auth                 
-   ○ fix-bug      fix-bug ··································   2h       │   Name    [37m[m[37mauth-copy[m [37m                         [m 
+   ○ fix-bug      fix-bug ··································   2h       │   Name    [37m[m[37mauth-copy[m[37m [m[37m                         [m 
    ● testing      testing ··································   3h       │           folder grove-auth-copy              
    ○ refactor     refactor ·································   4h       │           session grove-auth-copy             
                                                                         │   Changes ● copy  ○ move  ○ leave · 2 files   
