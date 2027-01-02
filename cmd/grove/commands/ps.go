@@ -36,8 +36,8 @@ var psCmd = &cobra.Command{
 	Short:   "Show active stacks",
 	Long: `List all active Docker stacks, their reference IDs, and URLs.
 
-Each stack started with 'grove up --isolated' or auto-started by 'grove new'
-runs its own containers independently.
+Each stack started with 'grove up --isolated', or by 'grove new' with --up or
+auto_up = true, runs its own containers independently.
 
 Examples:
   grove ps          # Show active stacks
@@ -178,7 +178,7 @@ func renderPsSlots(w *cli.Writer, slots []docker.StackSlotStatus, maxSlots int) 
 	if len(ownStopped) > 0 || len(legacyEmpty) > 0 || len(foreignStopped) > 0 || len(heldStopped) > 0 || hasEmptyHold {
 		cli.Faint(w, "")
 		if len(ownStopped) > 0 {
-			cli.Faint(w, "Release stopped/stale slot: grove down %s", shellSingleQuote(ownStopped[0]))
+			cli.Faint(w, "Release stopped/stale slot: grove down %s", cli.ShellQuote(ownStopped[0]))
 		}
 		if len(legacyEmpty) > 0 {
 			cli.Faint(w, "Unverified legacy reservation cannot be released by grove down; inspect with: grove reconcile --json")

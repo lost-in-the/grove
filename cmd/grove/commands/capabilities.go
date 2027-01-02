@@ -26,7 +26,7 @@ var capabilitiesCmd = &cobra.Command{
 }
 
 func init() {
-	capabilitiesCmd.Flags().Bool("json", false, "Output versioned JSON (always enabled)")
+	capabilitiesCmd.Flags().BoolP("json", "j", false, "Output versioned JSON (always enabled)")
 	capabilitiesCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		output.ExitWithJSONError(exitcode.InvalidInput, err.Error())
 		return nil

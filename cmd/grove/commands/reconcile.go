@@ -53,7 +53,7 @@ var reconcileCmd = &cobra.Command{
 }
 
 func init() {
-	reconcileCmd.Flags().Bool("json", false, "Output versioned JSON (always enabled)")
+	reconcileCmd.Flags().BoolP("json", "j", false, "Output versioned JSON (always enabled)")
 	reconcileCmd.Flags().StringVar(&reconcileApply, "apply", "", "Saved machine-local plan to apply")
 	reconcileCmd.Flags().StringSliceVar(&reconcileSelection, "select", nil, "Selected action IDs, or proven (orphan intents only)")
 	reconcileCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
