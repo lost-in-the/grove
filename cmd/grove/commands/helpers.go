@@ -590,7 +590,7 @@ func setupCreatedWorktree(ctx *GroveContext, mgr *worktree.Manager, name, branch
 	}
 
 	if err := autoStartDocker(w, ctx.Config, wt.Path, opts.Up, opts.NoDocker, opts.JSONOutput); err != nil {
-		return wt, prov, err
+		return wt, prov, fmt.Errorf("worktree created but %w", err)
 	}
 	return wt, prov, nil
 }
@@ -601,7 +601,7 @@ func wantsStackUp(cfg *config.Config, up, noDocker bool) bool {
 	return !noDocker && (up || docker.ShouldAutoUp(cfg))
 }
 
-// autoStartDocker starts the Docker stack for a new worktree if configured.
+// autoStartDocker starts the Docker stack for a worktree if configured.
 // The decision (docker.ShouldAutoUp) and the stack start (docker.AutoUp) are
 // shared with the TUI create path so both surfaces provision identically.
 func autoStartDocker(w *cli.Writer, cfg *config.Config, wtPath string, up, noDocker, jsonOutput bool) error {
@@ -613,7 +613,7 @@ func autoStartDocker(w *cli.Writer, cfg *config.Config, wtPath string, up, noDoc
 	}
 	started, err := docker.AutoUp(cfg, wtPath)
 	if err != nil {
-		return fmt.Errorf("worktree created but automatic runtime startup failed: %w", err)
+		return fmt.Errorf("automatic runtime startup failed: %w", err)
 	}
 	if started && !jsonOutput {
 		cli.Success(w, "Stack is up")

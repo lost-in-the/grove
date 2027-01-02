@@ -261,3 +261,42 @@ func TestTo_NoHooksPrintsNoUncommittedFilesLine(t *testing.T) {
 		}
 	}
 }
+
+func TestStackStartupFailureStopsPlacement(t *testing.T) {
+	binary := buildGroveBinary(t)
+	for _, action := range []string{"open", "fork"} {
+		for _, structured := range []bool{false, true} {
+			args := []string{action, "target", "--up", "--here"}
+			if structured {
+				args = append(args, "--json")
+			}
+			t.Run(strings.Join(args, "_"), func(t *testing.T) {
+				repo := testhelper.SetupRailsFixture(t)
+				if action == "open" {
+					testhelper.RunGit(t, repo, "worktree", "add", "-b", "target", filepath.Join(filepath.Dir(repo), "rails-app-target"))
+				}
+				fake := t.TempDir()
+				path := filepath.Join(fake, "docker")
+				testhelper.WriteFile(t, path, "#!/bin/sh\ncase \" $* \" in *' up '*) exit 42;; esac\nexit 0\n")
+				testhelper.Must(t, os.Chmod(path, 0755))
+				t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+				t.Setenv("GROVE_SHELL", "1")
+				stdout, stderr, err := groveIn(repo, binary, args...)
+				if err == nil || strings.Contains(stdout, "cd:") || !strings.Contains(stderr, "exit status 42") {
+					t.Fatalf("expected startup failure without switching: %v stdout=%q stderr=%q", err, stdout, stderr)
+				}
+				if action == "open" && strings.Contains(stderr, "worktree created") {
+					t.Fatal(stderr)
+				}
+				if structured {
+					var result struct {
+						Error bool `json:"error"`
+					}
+					if stdout != "" || json.Unmarshal([]byte(stderr), &result) != nil || !result.Error {
+						t.Fatalf("invalid error response: %q %q", stdout, stderr)
+					}
+				}
+			})
+		}
+	}
+}

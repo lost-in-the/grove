@@ -261,7 +261,9 @@ Examples:
 			return bootErr
 		}
 
-		autoStartDocker(w, ctx.Config, newTree.Path, forkFlags.up, forkFlags.noDocker, forkFlags.json)
+		if err := autoStartDocker(w, ctx.Config, newTree.Path, forkFlags.up, forkFlags.noDocker, forkFlags.json); err != nil {
+			return fmt.Errorf("worktree created but %w", err)
+		}
 
 		projectName := mgr.GetProjectName()
 

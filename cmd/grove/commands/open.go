@@ -146,7 +146,9 @@ Examples:
 			// auto_up is about new worktrees. On one that exists, only an
 			// explicit --up brings the stack.
 			if openFlags.up {
-				autoStartDocker(w, ctx.Config, wt.Path, true, false, openFlags.json)
+				if err := autoStartDocker(w, ctx.Config, wt.Path, true, false, openFlags.json); err != nil {
+					return err
+				}
 			}
 		}
 
